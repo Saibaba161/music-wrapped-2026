@@ -1,0 +1,15 @@
+{
+  "framework": "nextjs",
+  "regions": ["iad1"],
+  "functions": {
+    "src/app/api/wrapped/generate/route.ts": {
+      "maxDuration": 30
+    },
+    "src/app/api/connectors/**/route.ts": {
+      "maxDuration": 30
+    },
+    "src/app/api/apple/sync/route.ts": {
+      "maxDuration": 30
+    }
+  }
+}
