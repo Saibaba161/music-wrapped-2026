@@ -23,8 +23,9 @@ import {
   KeyRound,
   Users,
 } from "lucide-react";
-import type { ConnectorStatus, SourceBundle } from "@/lib/types";
+import type { ConnectorStatus, SourceBundle, WrappedReport } from "@/lib/types";
 import { parseUploadedFiles } from "@/lib/parsers";
+import { saveReportLocally } from "@/lib/shareCodec";
 import { PlatformBadge } from "./PlatformBadge";
 import { ExportGuideDrawer } from "./ExportGuideDrawer";
 
@@ -280,15 +281,49 @@ export function IngestionHub() {
             typeof Date !== "undefined" ? new Date().getTimezoneOffset() : 0,
         }),
       });
-      const data = (await res.json()) as { slug?: string; error?: string };
+      const data = (await res.json()) as {
+        slug?: string;
+        report?: WrappedReport;
+        error?: string;
+      };
       if (!res.ok || !data.slug) {
         throw new Error(data.error || "Failed to generate Wrapped report.");
+      }
+      if (data.report) {
+        saveReportLocally(data.slug, data.report);
       }
       router.push(`/w/${data.slug}`);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Could not generate Wrapped."
       );
+      setBusyAction(null);
+    }
+  };
+
+  const handleLoadSampleFixtures = async () => {
+    setErrorMsg(null);
+    setBusyAction("parsing");
+    try {
+      const specs = [
+        { url: "/api/fixtures/apple-xml", name: "Library.xml" },
+        { url: "/api/fixtures/yt-json", name: "watch-history.json" },
+        { url: "/api/fixtures/spotify-json", name: "Streaming_History_Audio_2026.json" },
+      ];
+      const loaded = await Promise.all(
+        specs.map(async (s) => {
+          const r = await fetch(s.url);
+          return { name: s.name, content: await r.arrayBuffer() };
+        })
+      );
+      const parsed = await parseUploadedFiles(loaded, 2026);
+      addBundles(parsed);
+      if (!displayName) setDisplayName("Sample Mix");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to load sample export files."
+      );
+    } finally {
       setBusyAction(null);
     }
   };
@@ -648,6 +683,16 @@ export function IngestionHub() {
                 </p>
 
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleLoadSampleFixtures();
+                    }}
+                    className="rounded-full border border-[#FA2D48]/40 bg-[#FA2D48]/15 px-3 py-1 text-[11px] font-medium text-white transition hover:bg-[#FA2D48]/30"
+                  >
+                    Try Sample Multi-Platform Files
+                  </button>
                   {[
                     { label: "Apple Library.xml (5s)", tab: "apple_export" as const },
                     { label: "Apple Privacy ZIP", tab: "apple_export" as const },

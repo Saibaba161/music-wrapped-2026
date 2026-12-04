@@ -22,8 +22,14 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-mono",
 });
 
+const appBaseUrl =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "http://localhost:3000");
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+  metadataBase: new URL(appBaseUrl),
   title: "Music Wrapped 2026 — Universal Year in Sound",
   description:
     "Combine Apple Music, YouTube Music, Spotify, Last.fm, and ListenBrainz into one sleek, shareable 2026 Wrapped.",

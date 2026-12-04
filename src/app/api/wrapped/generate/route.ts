@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     const rawReport = buildWrappedReport(bundles, {
       displayName,
       year,
-      timezoneOffsetMinutes: body.timezoneOffsetMinutes ?? 0,
+      timezoneOffsetMinutes: body.demo ? 0 : body.timezoneOffsetMinutes ?? 0,
     });
     const enrichedReport = await enrichWrappedReport(rawReport);
 

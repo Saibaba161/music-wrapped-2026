@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { getWrappedReport, saveWrappedReport } from "@/lib/db";
 import { buildWrappedReport } from "@/lib/analytics/engine";
 import { enrichWrappedReport } from "@/lib/enrichment/artwork";
@@ -8,6 +7,7 @@ import {
   generateFriendDemoSourceBundles,
 } from "@/lib/demo/sampleData";
 import { WrappedExperience } from "@/components/WrappedExperience";
+import { ClientWrappedFallback } from "@/components/ClientWrappedFallback";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +75,12 @@ export default async function WrappedSlugPage({ params, searchParams }: PageProp
   const found = await loadReportWithDemoFallback(slug);
 
   if (!found) {
-    notFound();
+    return (
+      <ClientWrappedFallback
+        slug={slug}
+        startInStoryMode={query.view !== "dashboard"}
+      />
+    );
   }
 
   return (

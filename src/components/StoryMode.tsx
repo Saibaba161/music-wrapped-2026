@@ -36,6 +36,7 @@ export function StoryMode({
   onOpenShare,
 }: StoryModeProps) {
   const [slide, setSlide] = useState(0);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const { currentTrack, isPlaying, toggleTrack } = useAudioPreview();
 
   const next = useCallback(() => {
@@ -197,7 +198,18 @@ export function StoryMode({
       </div>
 
       {/* Main Editorial Story Frame */}
-      <div className="glass-panel relative z-20 flex min-h-[580px] w-full max-w-2xl flex-col justify-between overflow-hidden rounded-[32px] p-6 sm:p-10">
+      <div
+        onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+        onTouchEnd={(e) => {
+          if (touchStartX === null) return;
+          const endX = e.changedTouches[0]?.clientX ?? touchStartX;
+          const dx = endX - touchStartX;
+          if (dx < -45) next();
+          else if (dx > 45) prev();
+          setTouchStartX(null);
+        }}
+        className="glass-panel relative z-20 flex min-h-[580px] w-full max-w-2xl flex-col justify-between overflow-hidden rounded-[32px] p-6 sm:p-10"
+      >
         {/* Progress Bars */}
         <div className="mb-8 flex gap-1.5">
           {Array.from({ length: TOTAL_SLIDES }).map((_, idx) => (

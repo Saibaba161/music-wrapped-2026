@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { X, Copy, Check, Download, Link2, Sparkles, Loader2 } from "lucide-react";
 import type { WrappedReport } from "@/lib/types";
+import { encodeReportToToken, saveReportLocally } from "@/lib/shareCodec";
 
 interface ShareStudioModalProps {
   open: boolean;
@@ -83,14 +84,27 @@ export function ShareStudioModal({
   const [theme, setTheme] = useState<CardTheme>("adaptive");
   const [slug, setSlug] = useState(report.slug || "");
   const [customSlug, setCustomSlug] = useState("");
+  const [statelessHash, setStatelessHash] = useState<string>("");
   const [publishing, setPublishing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [rendering, setRendering] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    // Pre-encode compact stateless token so shared links work even across cold serverless containers
+    if (slug !== "demo-2026" && slug !== "maya-2026") {
+      encodeReportToToken(report).then((tok) => {
+        if (tok) setStatelessHash(`#d=${tok}`);
+      });
+    } else {
+      setStatelessHash("");
+    }
+  }, [open, report, slug]);
+
   const shareUrl =
     typeof window !== "undefined" && slug
-      ? `${window.location.origin}/w/${slug}`
+      ? `${window.location.origin}/w/${slug}${statelessHash}`
       : slug
       ? `/w/${slug}`
       : "";
@@ -363,6 +377,7 @@ export function ShareStudioModal({
       const data = (await res.json()) as { slug?: string };
       if (data.slug) {
         setSlug(data.slug);
+        saveReportLocally(data.slug, report);
         onSlugUpdated?.(data.slug);
       }
     } finally {
