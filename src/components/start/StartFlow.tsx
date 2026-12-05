@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { ConnectorStatus, MusicPlatform, SourceBundle, WrappedReport } from "@/lib/types";
 import { parseUploadedFiles } from "@/lib/parsers";
+import { packJson } from "@/lib/packedJson";
 import { saveReportLocally } from "@/lib/shareCodec";
 import { downloadExportReminder } from "@/lib/calendarReminder";
 import { APPS, appById, type AppId } from "@/lib/apps";
@@ -721,18 +722,18 @@ export function StartFlow({
     setError(null);
     setBusy("build");
     try {
-      const res = await fetch("/api/wrapped/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bundles,
-          displayName: name.trim() || "Your 2026",
-          year: 2026,
-          publish: true,
-          timezoneOffsetMinutes: new Date().getTimezoneOffset(),
-        }),
+      const packed = await packJson({
+        bundles,
+        displayName: name.trim() || "Your 2026",
+        year: 2026,
+        publish: true,
+        timezoneOffsetMinutes: new Date().getTimezoneOffset(),
       });
-      const data = (await res.json()) as { slug?: string; report?: WrappedReport; error?: string };
+      const res = await fetch("/api/wrapped/generate", { method: "POST", ...packed });
+      if (res.status === 413) {
+        throw new Error("That’s more listening than we can carry in one go. Try adding one app at a time.");
+      }
+      const data = (await res.json().catch(() => ({}))) as { slug?: string; report?: WrappedReport; error?: string };
       if (!res.ok || !data.slug) throw new Error(data.error || "We couldn’t build your Wrapped.");
       if (data.report) saveReportLocally(data.slug, data.report);
       router.push(`/w/${data.slug}`);

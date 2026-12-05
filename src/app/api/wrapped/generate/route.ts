@@ -8,10 +8,11 @@ import {
   generateFriendDemoSourceBundles,
 } from "@/lib/demo/sampleData";
 import { saveWrappedReport } from "@/lib/db";
+import { readPackedJson } from "@/lib/packedJson";
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as {
+    const body = await readPackedJson<{
       bundles?: SourceBundle[];
       demo?: boolean;
       demoProfile?: "alex" | "maya";
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
       year?: number;
       publish?: boolean;
       timezoneOffsetMinutes?: number;
-    };
+    }>(req);
 
     const year = body.year ?? 2026;
     const isMaya = body.demo && body.demoProfile === "maya";
