@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { packJson, readPackedJson } from "../packedJson";
+import { packJson } from "../packedJson";
+import { readPackedJson } from "../packedJson.server";
 
 describe("packed JSON uploads", () => {
   it("a heavy listener's year fits well under the 4.5 MB request limit", async () => {

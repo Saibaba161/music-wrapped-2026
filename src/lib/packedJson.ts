@@ -17,10 +17,3 @@ export async function packJson(data: unknown): Promise<{ body: BodyInit; headers
     headers: { "Content-Type": "application/octet-stream", [PACKED_HEADER]: "gzip" },
   };
 }
-
-/** For a route handler: reads a body sent with packJson. */
-export async function readPackedJson<T>(req: Request): Promise<T> {
-  if (req.headers.get(PACKED_HEADER) !== "gzip" || !req.body) return (await req.json()) as T;
-  const stream = req.body.pipeThrough(new DecompressionStream("gzip"));
-  return JSON.parse(await new Response(stream).text()) as T;
-}

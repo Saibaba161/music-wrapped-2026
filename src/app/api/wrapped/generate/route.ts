@@ -8,7 +8,7 @@ import {
   generateFriendDemoSourceBundles,
 } from "@/lib/demo/sampleData";
 import { saveWrappedReport } from "@/lib/db";
-import { readPackedJson } from "@/lib/packedJson";
+import { readPackedJson } from "@/lib/packedJson.server";
 
 export async function POST(req: Request) {
   try {
