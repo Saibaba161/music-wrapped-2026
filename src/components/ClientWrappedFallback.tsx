@@ -57,7 +57,7 @@ export function ClientWrappedFallback({
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-paper text-ink/60">
         <Loader2 className="h-6 w-6 animate-spin" />
-        <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.16em]">Loading your Wrapped</p>
+        <p className="mt-3 font-medium text-[13px]">Loading your Wrapped</p>
       </div>
     );
   }

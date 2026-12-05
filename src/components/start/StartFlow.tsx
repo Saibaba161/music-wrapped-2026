@@ -707,7 +707,7 @@ export function StartFlow({
         <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6">
           <Logo />
           <div className="flex items-center gap-4">
-            <ol className="hidden items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] sm:flex">
+            <ol className="hidden items-center gap-2 font-medium text-[13px] sm:flex">
               {["Pick apps", "Get files", "Reveal"].map((label, i) => (
                 <li key={label} className={`flex items-center gap-2 ${i + 1 === stepNum ? "text-ink" : "text-ink/40"}`}>
                   <span
@@ -722,7 +722,7 @@ export function StartFlow({
                 </li>
               ))}
             </ol>
-            <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink/50 sm:hidden">
+            <span className="font-medium text-[13px] text-ink/50 sm:hidden">
               Step {stepNum} of 3
             </span>
             <Link href="/" aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-paper-2">
@@ -859,7 +859,7 @@ export function StartFlow({
                           } ${on ? "border-ink shadow-[0_0_0_1px_#0d0d0f]" : m.best ? "border-lime hover:border-ink/50" : "border-line hover:border-ink/40"}`}
                         >
                           {m.best && (
-                            <span className="absolute -top-2.5 left-4 rounded-full bg-ink px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] text-lime">
+                            <span className="absolute -top-2.5 left-4 rounded-full bg-ink px-2.5 py-0.5 font-medium text-[12px] text-lime">
                               Best
                             </span>
                           )}
@@ -869,7 +869,7 @@ export function StartFlow({
                           </span>
                           <span className="mt-auto block pt-3">
                             <span
-                              className={`flex items-center gap-1.5 border-t pt-2.5 font-mono text-[11px] uppercase tracking-[0.08em] ${
+                              className={`flex items-center gap-1.5 border-t pt-2.5 font-medium text-[13px] ${
                                 m.best ? "border-ink/15 text-ink" : "border-line text-ink/55"
                               }`}
                             >
@@ -1168,7 +1168,7 @@ export function StartFlow({
             >
               <ArrowLeft className="h-4 w-4" /> Back
             </button>
-            <p className="mt-8 font-mono text-[12px] uppercase tracking-[0.16em] text-ink/55">
+            <p className="mt-8 font-medium text-[14px] text-ink/55">
               Ready · <span className="tnum">{fmt(totalPlays)}</span> plays · Last thing: sign it
             </p>
             {/* The name is typed straight into the headline the cards will carry */}

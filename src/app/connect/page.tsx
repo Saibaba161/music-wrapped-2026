@@ -109,7 +109,7 @@ export default function ConnectDiagnosticsPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Studio
           </Link>
-          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">
+          <span className="font-medium text-[13px] text-white/50">
             Connectors & Apple Dev Diagnostics
           </span>
         </div>
@@ -117,7 +117,7 @@ export default function ConnectDiagnosticsPage() {
 
       <main className="mx-auto max-w-5xl space-y-8 px-5 pt-10">
         <div>
-          <p className="font-mono text-xs uppercase tracking-[0.24em] text-[#FA2D48]">
+          <p className="font-medium text-[13px] text-[#FA2D48]">
             Developer Control Plane
           </p>
           <h1 className="mt-2 font-serif text-4xl text-white sm:text-5xl">
@@ -195,7 +195,7 @@ export default function ConnectDiagnosticsPage() {
         <section className="glass-panel rounded-[28px] p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">
+              <p className="flex items-center gap-1.5 font-medium text-[13px] text-white/50">
                 <KeyRound className="h-3.5 w-3.5 text-[#FA2D48]" /> Apple Developer .p8 Verification
               </p>
               <h2 className="mt-1 font-serif text-3xl text-white">
@@ -233,7 +233,7 @@ export default function ConnectDiagnosticsPage() {
           )}
 
           <div className="mt-6 rounded-2xl border border-white/10 bg-black/50 p-4">
-            <p className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-white/50">
+            <p className="flex items-center gap-1.5 font-medium text-[13px] text-white/50">
               <Terminal className="h-3.5 w-3.5" /> .env.local template (or Vercel Environment Variables)
             </p>
             <pre className="mt-3 overflow-x-auto font-mono text-xs leading-relaxed text-emerald-300">
@@ -249,7 +249,7 @@ APPLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----
 
         {/* Downloadable Sample Export Fixtures */}
         <section className="glass-panel rounded-[28px] p-6 sm:p-8">
-          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">
+          <p className="font-medium text-[13px] text-white/50">
             Instant Test Fixtures
           </p>
           <h2 className="mt-1 font-serif text-3xl text-white">

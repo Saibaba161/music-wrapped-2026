@@ -92,7 +92,7 @@ export function YearWaveform({
     <div style={{ color: ink }}>
       <div className="mb-5 flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <div className="font-mono text-[11px] uppercase tracking-[0.16em] opacity-60">
+          <div className="font-medium text-[13px] opacity-60">
             {cursor === null ? "Biggest day" : playing ? "Now playing" : "Selected"}
           </div>
           <div className="display mt-2 text-[44px] sm:text-[56px] tnum">
@@ -154,7 +154,7 @@ export function YearWaveform({
         )}
       </div>
 
-      <div className="relative mt-3 h-4 font-mono text-[10px] uppercase tracking-[0.12em] opacity-55">
+      <div className="relative mt-3 h-4 font-medium text-[12px] opacity-55">
         {monthStarts.map((d, m) => (
           <span
             key={m}

@@ -165,9 +165,13 @@ export function StoryPlayer({
     report.topAlbums.find((a) => a.artworkUrl)?.artworkUrl;
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-ink text-paper">
+    <div
+      className={`fixed inset-0 z-40 flex flex-col overflow-hidden transition-colors duration-500 ${
+        finale ? "bg-lime text-ink" : "bg-ink text-paper"
+      }`}
+    >
       {/* Backdrop: the current song's cover, blown up and blurred, drifting slowly */}
-      <div aria-hidden className="pointer-events-none absolute inset-0">
+      <div aria-hidden className={`pointer-events-none absolute inset-0 ${started && !finale ? "" : "hidden"}`}>
         <AnimatePresence initial={false}>
           {backdrop && (
             <motion.div
@@ -201,7 +205,9 @@ export function StoryPlayer({
         <button
           type="button"
           onClick={onExit}
-          className="flex items-center gap-2 rounded-full px-2 py-2 text-[14px] text-paper/70 transition hover:text-paper"
+          className={`flex items-center gap-2 rounded-full px-2 py-2 text-[14px] transition ${
+            finale ? "text-ink/70 hover:text-ink" : "text-paper/70 hover:text-paper"
+          }`}
         >
           <X className="h-5 w-5" />
           <span className="hidden sm:inline">Close</span>
@@ -213,7 +219,13 @@ export function StoryPlayer({
                 type="button"
                 onClick={() => setSound((s) => !s)}
                 className={`flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition ${
-                  sound ? "bg-lime text-ink" : "bg-paper/10 text-paper hover:bg-paper/20"
+                  finale
+                    ? sound
+                      ? "bg-ink text-lime"
+                      : "bg-ink/10 text-ink"
+                    : sound
+                      ? "bg-lime text-ink"
+                      : "bg-paper/10 text-paper hover:bg-paper/20"
                 }`}
                 aria-pressed={sound}
               >
@@ -245,8 +257,21 @@ export function StoryPlayer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
           >
-            <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-paper/60">Wrapped ’{String(report.year).slice(2)}</p>
-            <h1 className="display mt-5 text-[68px] leading-[0.9] sm:text-[120px]">
+            <div className="relative mb-8 h-[200px] w-[300px] sm:mb-10 sm:h-[280px] sm:w-[420px]" aria-hidden>
+              {ids.slice(0, 3).map((cid, i) => (
+                <motion.div
+                  key={cid}
+                  className="absolute left-1/2 top-0 w-[112px] overflow-hidden rounded-[10px] shadow-[0_24px_50px_-20px_rgba(0,0,0,0.9)] sm:w-[156px]"
+                  style={{ zIndex: i === 0 ? 3 : 1 }}
+                  initial={{ x: "-50%", rotate: 0, y: 30, opacity: 0 }}
+                  animate={{ x: `${-50 + (i === 0 ? 0 : i === 1 ? -62 : 62)}%`, rotate: i === 0 ? 0 : i === 1 ? -9 : 9, y: i === 0 ? 0 : 14, opacity: 1 }}
+                  transition={{ delay: 0.1 + i * 0.08, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <StoryCard id={cid} report={report} />
+                </motion.div>
+              ))}
+            </div>
+            <h1 className="display text-[56px] leading-[0.9] sm:text-[104px]">
               {owner} {report.year}
               <br />
               <span className="text-lime">is ready.</span>
@@ -256,7 +281,7 @@ export function StoryPlayer({
                 <button
                   type="button"
                   onClick={() => begin(true)}
-                  className="group mt-12 flex items-center gap-4 rounded-full bg-lime py-3 pl-3 pr-8 text-ink transition hover:scale-[1.03]"
+                  className="group mt-9 flex items-center gap-4 rounded-full bg-lime py-3 pl-3 pr-8 text-ink transition hover:scale-[1.03]"
                 >
                   <span className="flex h-14 w-14 items-center justify-center rounded-full bg-ink text-lime">
                     <Play className="h-6 w-6 translate-x-0.5 fill-current" />
@@ -294,69 +319,64 @@ export function StoryPlayer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="mx-auto w-full max-w-[1240px] px-4 pt-6 sm:px-6 sm:pt-10">
-              <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-paper/60">That’s a wrap</p>
-              <h2 className="display mt-4 text-[64px] leading-[0.9] sm:text-[128px]">
-                {owner} {report.year}.
-                <br />
-                <span className="text-lime">All of it.</span>
-              </h2>
-              <div className="mt-8 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => onShare("summary")}
-                  className="inline-flex items-center gap-2 rounded-full bg-lime px-6 py-3.5 text-[15px] font-semibold text-ink transition hover:brightness-95"
-                >
-                  <Share className="h-4 w-4" /> Share my cards
-                </button>
-                <button
-                  type="button"
-                  onClick={restart}
-                  className="inline-flex items-center gap-2 rounded-full bg-paper/10 px-6 py-3.5 text-[15px] font-medium transition hover:bg-paper/20"
-                >
-                  <RotateCcw className="h-4 w-4" /> Watch again
-                </button>
-                <button
-                  type="button"
-                  onClick={onExit}
-                  className="inline-flex items-center gap-2 rounded-full bg-paper/10 px-6 py-3.5 text-[15px] font-medium transition hover:bg-paper/20"
-                >
-                  <LayoutGrid className="h-4 w-4" /> All my stats
-                </button>
-                {isSample && (
-                  <Link
-                    href="/start"
-                    className="inline-flex items-center gap-2 rounded-full bg-paper px-6 py-3.5 text-[15px] font-semibold text-ink"
+            <div className="mx-auto w-full max-w-[1240px] px-4 pb-10 pt-4 sm:px-6 sm:pt-8">
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+                <h2 className="display text-[60px] leading-[0.88] sm:text-[120px]">
+                  That’s {owner === "Your" ? "your" : `${owner}`} {report.year}.
+                </h2>
+                <div className="flex flex-wrap gap-2 lg:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => onShare("summary")}
+                    className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[15px] font-semibold text-lime transition hover:bg-ink/90"
                   >
-                    Make yours
-                  </Link>
-                )}
+                    <Share className="h-4 w-4" /> Share my cards
+                  </button>
+                  <button
+                    type="button"
+                    onClick={restart}
+                    className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-6 py-3 text-[15px] font-semibold transition hover:bg-ink/5"
+                  >
+                    <RotateCcw className="h-4 w-4" /> Watch again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onExit}
+                    className="inline-flex items-center gap-2 rounded-full border-2 border-ink px-6 py-3 text-[15px] font-semibold transition hover:bg-ink/5"
+                  >
+                    <LayoutGrid className="h-4 w-4" /> All my stats
+                  </button>
+                  {isSample && (
+                    <Link
+                      href="/start"
+                      className="inline-flex items-center gap-2 rounded-full bg-paper px-6 py-3.5 text-[15px] font-semibold text-ink"
+                    >
+                      Make yours
+                    </Link>
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="no-scrollbar mt-10 flex gap-3 overflow-x-auto px-4 pb-8 sm:px-[max(24px,calc((100vw-1240px)/2+24px))]">
-              {ids.map((cid, i) => (
-                <motion.button
-                  key={cid}
-                  type="button"
-                  onClick={() => {
-                    setFinale(false);
-                    setIndex(i);
-                    setElapsed(0);
-                  }}
-                  className="w-[132px] shrink-0 text-left sm:w-[150px]"
-                  initial={{ opacity: 0, y: 30 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.15 + i * 0.05, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                  whileHover={{ y: -6 }}
-                >
-                  <span className="block overflow-hidden rounded-[10px] shadow-[0_20px_40px_-20px_rgba(0,0,0,0.9)]">
-                    <StoryCard id={cid} report={report} />
-                  </span>
-                  <span className="mt-2 block font-mono text-[10px] uppercase tracking-[0.12em] text-paper/50">
-                    {CARD_LABELS[cid]}
-                  </span>
-                </motion.button>
-              ))}
+
+              <p className="mt-10 text-[15px] font-medium text-ink/70">Tap a card to share it on its own.</p>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6">
+                {ids.map((cid, i) => (
+                  <motion.button
+                    key={cid}
+                    type="button"
+                    onClick={() => onShare(cid)}
+                    className="text-left"
+                    initial={{ opacity: 0, y: 30 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.1 + i * 0.04, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                    whileHover={{ y: -6 }}
+                  >
+                    <span className="block overflow-hidden rounded-[12px] shadow-[0_18px_36px_-18px_rgba(13,13,15,0.6)]">
+                      <StoryCard id={cid} report={report} />
+                    </span>
+                    <span className="mt-2 block text-[14px] font-semibold">{CARD_LABELS[cid]}</span>
+                  </motion.button>
+                ))}
+              </div>
             </div>
           </motion.div>
         ) : (

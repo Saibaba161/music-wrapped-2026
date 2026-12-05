@@ -27,6 +27,8 @@ export type CardId =
   | "apps"
   | "artist"
   | "songs"
+  | "artists"
+  | "albums"
   | "clock"
   | "eras"
   | "bigday"
@@ -40,6 +42,8 @@ export const CARD_LABELS: Record<CardId, string> = {
   apps: "Your apps",
   artist: "#1 artist",
   songs: "Top songs",
+  artists: "Top artists",
+  albums: "Top albums",
   clock: "Your hours",
   eras: "Your eras",
   bigday: "Biggest day",
@@ -55,6 +59,8 @@ export const CARD_TINT: Record<CardId, string> = {
   apps: "#2a3cff",
   artist: "#d4ff3a",
   songs: "#f1e6cf",
+  artists: "#2a3cff",
+  albums: "#ff9ad5",
   clock: "#d4ff3a",
   eras: "#ff4a1c",
   bigday: "#ff9ad5",
@@ -63,11 +69,23 @@ export const CARD_TINT: Record<CardId, string> = {
   summary: "#d4ff3a",
 };
 
+/**
+ * True when all we have are rankings (Apple sign-in gives Replay's ranked lists, not minutes or play
+ * times), so no card should show minutes or play counts.
+ */
+export function rankingsOnly(report: WrappedReport): boolean {
+  return report.dataGranularity === "summary";
+}
+
 export function getCardIds(report: WrappedReport): CardId[] {
-  const ids: CardId[] = ["cover", "minutes"];
+  const ranked = rankingsOnly(report);
+  const ids: CardId[] = ["cover"];
+  if (!ranked) ids.push("minutes");
   if (report.platforms.length > 1) ids.push("apps");
   if (report.topArtists[0]) ids.push("artist");
   if (report.topTracks.length >= 3) ids.push("songs");
+  if (report.topArtists.length >= 5) ids.push("artists");
+  if (report.topAlbums.filter((a) => a.artworkUrl).length >= 4) ids.push("albums");
   if (report.listeningClock.hasTimestamps) ids.push("clock");
   if (report.monthlyEras.filter((m) => m.plays > 0).length >= 4) ids.push("eras");
   if (report.streaks.biggestDay) ids.push("bigday");
@@ -168,8 +186,8 @@ function Frame({
 function Kicker({ children, style }: { children: ReactNode; style?: CSSProperties }) {
   return (
     <div
-      className="font-mono font-medium uppercase"
-      style={{ fontSize: cq(3), letterSpacing: "0.14em", ...style }}
+      className="font-semibold"
+      style={{ fontSize: cq(3.8), letterSpacing: "-0.005em", ...style }}
     >
       {children}
     </div>
@@ -179,11 +197,10 @@ function Kicker({ children, style }: { children: ReactNode; style?: CSSPropertie
 function Foot({ report, tone = "currentColor" }: { report: WrappedReport; tone?: string }) {
   return (
     <div
-      className="absolute inset-x-0 bottom-0 flex items-end justify-between font-mono uppercase"
+      className="absolute inset-x-0 bottom-0 flex items-end justify-between font-medium"
       style={{
         padding: `${cq(6)} ${cq(7)}`,
-        fontSize: cq(2.6),
-        letterSpacing: "0.14em",
+        fontSize: cq(3.2),
         color: tone,
         opacity: 0.7,
       }}
@@ -337,7 +354,7 @@ function MonthBars({ report }: { report: WrappedReport }) {
         {months.map((m) => (
           <div key={m.monthIndex} className="flex h-full flex-1 flex-col justify-end" style={{ gap: cq(1.2) }}>
             <div style={{ height: `${Math.max(2, (m.minutes / max) * 100)}%`, background: "#0d0d0f" }} />
-            <div className="text-center font-mono uppercase" style={{ fontSize: cq(2.2), opacity: 0.7 }}>
+            <div className="text-center font-medium" style={{ fontSize: cq(2.6), opacity: 0.7 }}>
               {MONTHS[m.monthIndex][0]}
             </div>
           </div>
@@ -395,6 +412,9 @@ function AppsCard({ report }: { report: WrappedReport }) {
 function ArtistCard({ report }: { report: WrappedReport }) {
   const a = report.topArtists[0];
   const size = fitSize(a.artist, 22, 10, 150);
+  const ranked = rankingsOnly(report);
+  const key = a.artist.toLowerCase();
+  const theirSongs = report.topTracks.filter((t) => t.artist.toLowerCase().includes(key));
   return (
     <Frame bg="#0d0d0f" color="#f5f3ee">
       <div className="absolute inset-x-0 top-0" style={{ height: "72%" }}>
@@ -413,8 +433,8 @@ function ArtistCard({ report }: { report: WrappedReport }) {
       </div>
       <div style={{ padding: `${cq(7)} ${cq(7)} 0`, position: "relative" }}>
         <span
-          className="inline-block font-mono font-medium uppercase"
-          style={{ background: "#0d0d0f", color: "#d4ff3a", fontSize: cq(3), letterSpacing: "0.14em", padding: `${cq(1)} ${cq(2)}` }}
+          className="inline-block font-semibold"
+          style={{ background: "#0d0d0f", color: "#d4ff3a", fontSize: cq(3.8), padding: `${cq(1)} ${cq(2.4)}` }}
         >
           Your #1 artist
         </span>
@@ -423,21 +443,33 @@ function ArtistCard({ report }: { report: WrappedReport }) {
         <div className="display" style={{ fontSize: cq(size), wordBreak: "break-word" }}>
           {a.artist}
         </div>
-        <div
-          className="flex flex-wrap"
-          style={{ marginTop: cq(4), gap: `${cq(1)} ${cq(5)}`, fontSize: cq(3.6) }}
-        >
-          <span>
-            <b className="display tnum" style={{ fontSize: cq(7) }}>{fmt(a.minutes)}</b> min
-          </span>
-          <span>
-            <b className="display tnum" style={{ fontSize: cq(7) }}>{fmt(a.plays)}</b> plays
-          </span>
-        </div>
-        {a.topTrack && (
-          <div style={{ fontSize: cq(3.6), opacity: 0.7, marginTop: cq(1.5) }}>
-            Most played: {a.topTrack}
+        {ranked ? (
+          <div style={{ marginTop: cq(4), fontSize: cq(3.8) }}>
+            <b className="display tnum" style={{ fontSize: cq(7) }}>{theirSongs.length}</b>{" "}
+            of your top {report.topTracks.length} songs are theirs
+            {theirSongs[0] && (
+              <div style={{ opacity: 0.7, marginTop: cq(1.5) }}>Highest: {theirSongs[0].track}</div>
+            )}
           </div>
+        ) : (
+          <>
+            <div
+              className="flex flex-wrap"
+              style={{ marginTop: cq(4), gap: `${cq(1)} ${cq(5)}`, fontSize: cq(3.6) }}
+            >
+              <span>
+                <b className="display tnum" style={{ fontSize: cq(7) }}>{fmt(a.minutes)}</b> min
+              </span>
+              <span>
+                <b className="display tnum" style={{ fontSize: cq(7) }}>{fmt(a.plays)}</b> plays
+              </span>
+            </div>
+            {a.topTrack && (
+              <div style={{ fontSize: cq(3.6), opacity: 0.7, marginTop: cq(1.5) }}>
+                Most played: {a.topTrack}
+              </div>
+            )}
+          </>
         )}
       </div>
       <Foot report={report} />
@@ -471,7 +503,8 @@ function SongsCard({ report }: { report: WrappedReport }) {
           {first.track}
         </div>
         <div className="truncate" style={{ fontSize: cq(3.8), opacity: 0.65, marginTop: cq(1.4) }}>
-          {first.artist} · {fmt(first.plays)} plays
+          {first.artist}
+          {rankingsOnly(report) ? "" : ` · ${fmt(first.plays)} plays`}
         </div>
       </div>
       <div className="absolute inset-x-0" style={{ bottom: cq(15), padding: `0 ${cq(7)}` }}>
@@ -493,9 +526,79 @@ function SongsCard({ report }: { report: WrappedReport }) {
                 {t.artist}
               </div>
             </div>
-            <span className="font-mono tnum" style={{ fontSize: cq(3.2) }}>
-              {fmt(t.plays)}
-            </span>
+            {!rankingsOnly(report) && (
+              <span className="font-mono tnum" style={{ fontSize: cq(3.2) }}>
+                {fmt(t.plays)}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      <Foot report={report} />
+    </Frame>
+  );
+}
+
+function ArtistsCard({ report }: { report: WrappedReport }) {
+  const top = report.topArtists.slice(0, 5);
+  return (
+    <Frame bg="#2a3cff" color="#f5f3ee">
+      <div style={{ padding: `${cq(7)} ${cq(7)} 0` }}>
+        <Kicker>Your top artists</Kicker>
+      </div>
+      <div className="absolute inset-x-0 flex flex-col justify-between" style={{ top: cq(18), bottom: cq(16), padding: `0 ${cq(7)}` }}>
+        {top.map((a, i) => (
+          <div key={a.artist} className="flex items-center" style={{ gap: cq(4) }}>
+            <Art
+              src={a.artworkUrl}
+              alt={a.artist}
+              className="aspect-square shrink-0 rounded-full"
+              style={{ width: cq(i === 0 ? 26 : 19), filter: "grayscale(1) contrast(1.15)" }}
+            />
+            <div className="min-w-0">
+              <div className="display tnum" style={{ fontSize: cq(4.4), opacity: 0.6 }}>
+                {i + 1}
+              </div>
+              <div
+                className="display"
+                style={{ fontSize: cq(i === 0 ? fitSize(a.artist, 10, 6.4, 120) : fitSize(a.artist, 7.4, 5, 100)), lineHeight: 0.95 }}
+              >
+                {a.artist}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <Foot report={report} />
+    </Frame>
+  );
+}
+
+function AlbumsCard({ report }: { report: WrappedReport }) {
+  const albums = report.topAlbums.filter((a) => a.artworkUrl).slice(0, 4);
+  return (
+    <Frame bg="#ff9ad5" color="#0d0d0f">
+      <div style={{ padding: `${cq(7)} ${cq(7)} 0` }}>
+        <Kicker>Albums you kept coming back to</Kicker>
+      </div>
+      <div className="grid grid-cols-2" style={{ padding: `${cq(6)} ${cq(7)} 0`, gap: `${cq(5)} ${cq(4)}` }}>
+        {albums.map((al, i) => (
+          <div key={al.album + i} className="min-w-0">
+            <div className="relative">
+              <Art src={al.artworkUrl} alt={al.album} className="aspect-square w-full" style={{ boxShadow: "0 2cqw 5cqw rgba(0,0,0,.25)" }} />
+              <span
+                className="display tnum absolute flex items-center justify-center rounded-full"
+                style={{ left: cq(-2.5), top: cq(-2.5), width: cq(9), height: cq(9), fontSize: cq(5), background: "#0d0d0f", color: "#ff9ad5" }}
+              >
+                {i + 1}
+              </span>
+            </div>
+            <div className="truncate font-semibold" style={{ fontSize: cq(3.8), marginTop: cq(2) }}>
+              {al.album}
+            </div>
+            <div className="truncate" style={{ fontSize: cq(3.2), opacity: 0.65 }}>
+              {al.artist}
+            </div>
           </div>
         ))}
       </div>
@@ -601,7 +704,7 @@ function ErasCard({ report }: { report: WrappedReport }) {
               padding: `${cq(0.9)} 0`,
             }}
           >
-            <span className="font-mono uppercase" style={{ fontSize: cq(3), width: cq(9), opacity: 0.7 }}>
+            <span className="font-medium" style={{ fontSize: cq(3.4), width: cq(9), opacity: 0.7 }}>
               {MONTHS[m.monthIndex]}
             </span>
             <span
@@ -760,7 +863,7 @@ function SummaryCard({ report }: { report: WrappedReport }) {
           <br />
           {report.year}
         </div>
-        <Kicker style={{ opacity: 0.6, fontSize: cq(2.6), marginTop: cq(1) }}>
+        <Kicker style={{ opacity: 0.6, fontSize: cq(3.2), marginTop: cq(1) }}>
           Wrapped ’{String(report.year).slice(2)}
         </Kicker>
       </div>
@@ -775,7 +878,7 @@ function SummaryCard({ report }: { report: WrappedReport }) {
           ["Top songs", report.topTracks.slice(0, 5).map((t) => t.track)],
         ].map(([title, items]) => (
           <div key={title as string} className="flex min-w-0 flex-col">
-            <Kicker style={{ opacity: 0.6, fontSize: cq(2.6) }}>{title as string}</Kicker>
+            <Kicker style={{ opacity: 0.6, fontSize: cq(3.2) }}>{title as string}</Kicker>
             <ol className="flex flex-1 flex-col justify-around" style={{ marginTop: cq(2.4) }}>
               {(items as string[]).map((name, i) => (
                 <li key={i} className="flex min-w-0 items-baseline" style={{ gap: cq(2), fontSize: cq(4.8), lineHeight: 1.25 }}>
@@ -791,14 +894,26 @@ function SummaryCard({ report }: { report: WrappedReport }) {
       </div>
       <div style={{ padding: `0 ${cq(7)}` }}>
         <div className="grid grid-cols-2" style={{ gap: cq(5), borderTop: "1px solid rgba(245,243,238,.25)", paddingTop: cq(4) }}>
-          <div>
-            <Kicker style={{ opacity: 0.6, fontSize: cq(2.6) }}>Minutes</Kicker>
-            <div className="display tnum" style={{ fontSize: cq(11), color: "#d4ff3a", marginTop: cq(1.5) }}>
-              {fmt(report.headline.totalMinutes)}
+          {rankingsOnly(report) && report.topAlbums[0] ? (
+            <div className="min-w-0">
+              <Kicker style={{ opacity: 0.6, fontSize: cq(3.2) }}>Top album</Kicker>
+              <div
+                className="display line-clamp-2"
+                style={{ fontSize: cq(fitSize(report.topAlbums[0].album, 11, 5.6, 80)), lineHeight: 0.95, color: "#d4ff3a", marginTop: cq(1.5) }}
+              >
+                {report.topAlbums[0].album}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div>
+              <Kicker style={{ opacity: 0.6, fontSize: cq(3.2) }}>Minutes</Kicker>
+              <div className="display tnum" style={{ fontSize: cq(11), color: "#d4ff3a", marginTop: cq(1.5) }}>
+                {fmt(report.headline.totalMinutes)}
+              </div>
+            </div>
+          )}
           <div className="min-w-0">
-            <Kicker style={{ opacity: 0.6, fontSize: cq(2.6) }}>{genre ? "Top genre" : "Apps"}</Kicker>
+            <Kicker style={{ opacity: 0.6, fontSize: cq(3.2) }}>{genre ? "Top genre" : "Apps"}</Kicker>
             <div className="display truncate" style={{ fontSize: cq(genre && genre.length > 10 ? 7 : 11), marginTop: cq(1.5) }}>
               {genre ?? report.platforms.length}
             </div>
@@ -831,6 +946,10 @@ export function StoryCard({ id, report }: { id: CardId; report: WrappedReport })
       return <ArtistCard report={report} />;
     case "songs":
       return <SongsCard report={report} />;
+    case "artists":
+      return <ArtistsCard report={report} />;
+    case "albums":
+      return <AlbumsCard report={report} />;
     case "clock":
       return <ClockCard report={report} />;
     case "eras":
@@ -882,6 +1001,8 @@ export function storySoundtrack(ids: CardId[], report: WrappedReport): (CardSoun
     apps: of(playable.find((t) => t.dominantPlatform === secondPlatform), playable[3]),
     artist: of(byName(report.topArtists[0]?.topTrack), ...playable.filter((t) => t.artist === topArtist)),
     songs: of(playable[0]),
+    artists: of(...playable.filter((t) => t.artist === report.topArtists[1]?.artist), playable[2]),
+    albums: of(...playable.filter((t) => t.album && t.album === report.topAlbums[0]?.album), playable[4]),
     clock: of(byName(report.quirks.lateNightAnthem?.track), report.quirks.lateNightAnthem),
     eras: of(byName(peakEra?.topTrack), playable[4]),
     bigday: of(byName(report.streaks.bingeRecord?.track), byName(report.streaks.biggestDay?.topTrack)),

@@ -7,7 +7,7 @@ import { ArrowRight, Pause, Play, Share } from "lucide-react";
 import type { WrappedReport } from "@/lib/types";
 import type { MusicPlatform } from "@/lib/types";
 import { Logo, SiteFooter } from "@/components/site/Site";
-import { StoryCard, getCardIds, CARD_LABELS, type CardId } from "@/components/cards/StoryCards";
+import { StoryCard, getCardIds, rankingsOnly, CARD_LABELS, type CardId } from "@/components/cards/StoryCards";
 import { YearWaveform } from "@/components/YearWaveform";
 import { useAudioPreview } from "@/components/AudioPreviewContext";
 import { DAY_NAMES, MONTHS, firstName, fmt, hourLabel, shortDate } from "@/lib/format";
@@ -45,7 +45,7 @@ function Section({
     <section id={id} className={`mx-auto max-w-[1240px] scroll-mt-20 px-4 py-16 sm:px-6 sm:py-24 ${className}`}>
       <div className="mb-10 flex flex-col justify-between gap-4 border-t-2 border-ink pt-5 sm:flex-row sm:items-end">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink/55">{kicker}</p>
+          <p className="font-medium text-[13px] text-ink/55">{kicker}</p>
           <h2 className="display mt-3 text-[44px] sm:text-[68px]">{title}</h2>
         </div>
         {aside}
@@ -109,6 +109,10 @@ export function ReportPage({
   const clockMax = Math.max(...clock.matrix.flat(), 1);
   const peakMonth = report.monthlyEras.reduce((a, b) => (b.minutes > a.minutes ? b : a), report.monthlyEras[0]);
   const cards = getCardIds(report);
+  const ranked = rankingsOnly(report);
+  const theirSongs = topArtist
+    ? report.topTracks.filter((t) => t.artist.toLowerCase().includes(topArtist.artist.toLowerCase()))
+    : [];
 
 
   return (
@@ -165,7 +169,11 @@ export function ReportPage({
             <span className="mark">{report.year}.</span>
           </h1>
           <p className="mt-6 max-w-[520px] text-[19px] leading-relaxed text-ink/75">
-            {report.persona.tagline || report.persona.editorialNotes}
+            {ranked
+              ? `${report.topArtists[0]?.artist ?? "Your #1"} at the top, “${report.topTracks[0]?.track ?? ""}” on repeat${
+                  report.topGenres[0] ? `, and a lot of ${report.topGenres[0].name}` : ""
+                }.`
+              : report.persona.tagline || report.persona.editorialNotes}
           </p>
           <div className="mt-8 flex flex-wrap gap-2">
             <button
@@ -192,6 +200,25 @@ export function ReportPage({
       </section>
 
       {/* Stat strip */}
+      {ranked ? (
+        <section className="mx-auto max-w-[1240px] px-4 sm:px-6">
+          <div className="flex flex-col gap-4 rounded-[20px] bg-ink p-6 text-paper sm:flex-row sm:items-center sm:justify-between sm:p-8">
+            <div>
+              <p className="display text-[32px] leading-[0.95] sm:text-[40px]">Ranked by your Apple Music Replay.</p>
+              <p className="mt-2 max-w-[560px] text-[15px] text-paper/65">
+                Apple shares your top songs, artists and albums when you sign in, but not minutes or when you listened.
+                Add your full history to get those too.
+              </p>
+            </div>
+            <Link
+              href="/start?app=apple"
+              className="inline-flex shrink-0 items-center gap-2 self-start rounded-full bg-lime px-6 py-3.5 text-[15px] font-semibold text-ink sm:self-auto"
+            >
+              Add full history <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </section>
+      ) : (
       <section className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <dl className="grid grid-cols-2 border-t-2 border-ink sm:grid-cols-3 lg:grid-cols-6">
           {[
@@ -215,6 +242,7 @@ export function ReportPage({
           </p>
         )}
       </section>
+      )}
 
       {/* Artists */}
       {topArtist && (
@@ -225,18 +253,26 @@ export function ReportPage({
                 <Img src={topArtist.artworkUrl} alt={topArtist.artist} className="h-full w-full grayscale contrast-125" />
                 <div className="absolute inset-0 bg-lime mix-blend-multiply" />
                 <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-ink to-transparent" />
-                <span className="absolute left-4 top-4 bg-ink px-2 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-lime">
+                <span className="absolute left-4 top-4 bg-ink px-2 py-1 font-medium text-[13px] text-lime">
                   No. 1
                 </span>
               </div>
               <div className="-mt-20 relative p-6">
                 <div className="display text-[56px] sm:text-[72px]">{topArtist.artist}</div>
                 <div className="mt-3 flex items-center justify-between gap-4">
-                  <p className="text-[15px] text-paper/70">
-                    <span className="tnum font-semibold text-paper">{fmt(topArtist.minutes)}</span> minutes ·{" "}
-                    <span className="tnum">{fmt(topArtist.plays)}</span> plays
-                    {topArtist.topTrack ? <> · mostly “{topArtist.topTrack}”</> : null}
-                  </p>
+                  {ranked ? (
+                    <p className="text-[15px] text-paper/70">
+                      <span className="tnum font-semibold text-paper">{theirSongs.length}</span> of your top{" "}
+                      {report.topTracks.length} songs
+                      {theirSongs[0] ? <> · highest “{theirSongs[0].track}”</> : null}
+                    </p>
+                  ) : (
+                    <p className="text-[15px] text-paper/70">
+                      <span className="tnum font-semibold text-paper">{fmt(topArtist.minutes)}</span> minutes ·{" "}
+                      <span className="tnum">{fmt(topArtist.plays)}</span> plays
+                      {topArtist.topTrack ? <> · mostly “{topArtist.topTrack}”</> : null}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -250,11 +286,13 @@ export function ReportPage({
                       <span className="truncate text-[17px] font-semibold">{a.artist}</span>
                       <Dot platform={a.dominantPlatform} />
                     </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.07]">
-                      <div className="h-full rounded-full bg-ink" style={{ width: `${(a.minutes / maxArtistMin) * 100}%` }} />
-                    </div>
+                    {!ranked && (
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.07]">
+                        <div className="h-full rounded-full bg-ink" style={{ width: `${(a.minutes / maxArtistMin) * 100}%` }} />
+                      </div>
+                    )}
                   </div>
-                  <span className="w-[72px] text-right font-mono text-[13px] tnum text-ink/60">{fmt(a.minutes)}m</span>
+                  <span className="w-[72px] text-right font-mono text-[13px] tnum text-ink/60">{ranked ? "" : `${fmt(a.minutes)}m`}</span>
                 </li>
               ))}
             </ol>
@@ -275,7 +313,7 @@ export function ReportPage({
                   <Dot platform={t.dominantPlatform} /> {t.artist}
                 </div>
               </div>
-              <span className="font-mono text-[13px] tnum text-ink/60">{fmt(t.plays)}×</span>
+              <span className="font-mono text-[13px] tnum text-ink/60">{ranked ? "" : `${fmt(t.plays)}×`}</span>
               <PlayBtn track={{ title: t.track, artist: t.artist, artworkUrl: t.artworkUrl, previewUrl: t.previewUrl }} size="sm" />
             </li>
           ))}
@@ -297,7 +335,8 @@ export function ReportPage({
                 <figcaption className="mt-3">
                   <div className="truncate text-[15px] font-semibold">{a.album}</div>
                   <div className="truncate text-[13px] text-ink/55">
-                    {a.artist} · {fmt(a.minutes)}m
+                    {a.artist}
+                    {ranked ? "" : ` · ${fmt(a.minutes)}m`}
                   </div>
                 </figcaption>
               </figure>
@@ -307,6 +346,7 @@ export function ReportPage({
       )}
 
       {/* Apps */}
+      {!(ranked && report.platforms.length < 2) && (
       <Section kicker="Your apps" title="Where it happened.">
         <div className="flex h-16 w-full overflow-hidden rounded-[12px]">
           {report.platforms.map((p) => (
@@ -337,6 +377,7 @@ export function ReportPage({
           ))}
         </div>
       </Section>
+      )}
 
       {/* When */}
       {clock.hasTimestamps && (
@@ -354,7 +395,7 @@ export function ReportPage({
             <div className="min-w-[640px]">
               {clock.matrix.map((row, d) => (
                 <div key={d} className="grid grid-cols-[48px_repeat(24,1fr)] items-center gap-[3px] py-[1.5px]">
-                  <span className="font-mono text-[11px] uppercase text-ink/50">{DAY_NAMES[d].slice(0, 3)}</span>
+                  <span className="font-medium text-[13px] text-ink/50">{DAY_NAMES[d].slice(0, 3)}</span>
                   {row.map((v, hr) => (
                     <span
                       key={hr}
@@ -382,7 +423,7 @@ export function ReportPage({
       )}
 
       {/* Year */}
-      {report.daily?.length ? (
+      {report.daily?.length && !ranked ? (
         <Section kicker="Your year" title="Every day, one bar.">
           <div className="rounded-[24px] bg-paper-2 p-5 sm:p-8">
             <YearWaveform report={report} />
@@ -404,7 +445,7 @@ export function ReportPage({
                   }`}
                 >
                   <div className="flex items-start justify-between">
-                    <span className="font-mono text-[12px] uppercase tracking-[0.12em] text-ink/60">{MONTHS[m.monthIndex]}</span>
+                    <span className="font-medium text-[14px] text-ink/60">{MONTHS[m.monthIndex]}</span>
                     {m.artworkUrl && <Img src={m.artworkUrl} alt="" className="h-10 w-10 rounded-[4px]" />}
                   </div>
                   <div>
@@ -421,6 +462,7 @@ export function ReportPage({
       )}
 
       {/* Moments */}
+      {!ranked && (
       <Section kicker="Moments" title="The little things.">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {report.streaks.longestStreakDays > 1 && (
@@ -460,14 +502,17 @@ export function ReportPage({
               text={`Your late-night song, by ${report.quirks.lateNightAnthem.artist}. ${report.quirks.lateNightAnthem.plays} plays between 11 PM and 4 AM.`}
             />
           )}
+          {!ranked && (
           <Moment
             label="Explorer or loyalist?"
             big={report.quirks.loyaltyScore >= 40 ? "Loyalist" : "Explorer"}
             text={`${Math.round(report.quirks.loyaltyScore)}% of your plays went to your top 5 artists, out of ${fmt(report.headline.uniqueArtists)} you played. You skipped ${Math.round(report.quirks.skipRate)}% of songs.`}
             tone="lime"
           />
+          )}
         </div>
       </Section>
+      )}
 
       {/* Cards */}
       <Section kicker="Your cards" title="Save them. Post them." aside={<p className="text-[15px] text-ink/60">Tap a card to save it as an image.</p>}>
@@ -483,7 +528,7 @@ export function ReportPage({
               <div className="overflow-hidden rounded-[12px] transition group-hover:-translate-y-1 group-hover:shadow-[0_20px_40px_-20px_rgba(13,13,15,0.5)]">
                 <StoryCard id={id} report={report} />
               </div>
-              <span className="mt-2 block font-mono text-[11px] uppercase tracking-[0.12em] text-ink/55">{CARD_LABELS[id]}</span>
+              <span className="mt-2 block font-medium text-[13px] text-ink/55">{CARD_LABELS[id]}</span>
             </button>
           ))}
         </div>
@@ -530,7 +575,7 @@ function Moment({
   }[tone];
   return (
     <div className={`flex min-h-[210px] flex-col justify-between rounded-[20px] p-6 ${styles}`}>
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] opacity-60">{label}</p>
+      <p className="font-medium text-[13px] opacity-60">{label}</p>
       <div>
         <div className="display text-[40px] sm:text-[48px]">{big}</div>
         <p className="mt-2 text-[15px] leading-relaxed opacity-75">{text}</p>

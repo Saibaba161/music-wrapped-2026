@@ -22,7 +22,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
     (
       <div style={{ width: "100%", height: "100%", display: "flex", background: "#d4ff3a", color: "#0d0d0f", padding: 56 }}>
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1 }}>
-          <div style={{ display: "flex", fontSize: 22, letterSpacing: 4, textTransform: "uppercase" }}>Wrapped ’26</div>
+          <div style={{ display: "flex", fontSize: 22 }}>Wrapped ’26</div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 112, fontWeight: 800, letterSpacing: -5, lineHeight: 0.95 }}>{name}</div>
             <div style={{ fontSize: 112, fontWeight: 800, letterSpacing: -5, lineHeight: 0.95 }}>{`${r?.year ?? 2026} in music`}</div>

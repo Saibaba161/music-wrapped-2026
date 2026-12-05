@@ -9,7 +9,7 @@ export default function OpenGraphImage() {
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#f5f3ee", color: "#0d0d0f", padding: 64 }}>
-        <div style={{ display: "flex", fontSize: 24, letterSpacing: 4, textTransform: "uppercase" }}>Wrapped ’26</div>
+        <div style={{ display: "flex", fontSize: 24 }}>Wrapped ’26</div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 128, fontWeight: 800, letterSpacing: -6, lineHeight: 0.92 }}>Your year in music.</div>
           <div style={{ display: "flex", marginTop: 8 }}>

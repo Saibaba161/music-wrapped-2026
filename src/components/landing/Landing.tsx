@@ -98,7 +98,7 @@ function CardRail({ report }: { report: WrappedReport }) {
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-paper/55">What you get</p>
+            <p className="font-medium text-[13px] text-paper/55">What you get</p>
             <h2 className="display mt-4 text-[56px] sm:text-[88px]">
               {ids.length} cards.
               <br />
@@ -134,7 +134,7 @@ function CardRail({ report }: { report: WrappedReport }) {
             <div className="overflow-hidden rounded-[14px]">
               <StoryCard id={id} report={report} />
             </div>
-            <figcaption className="mt-3 flex gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-paper/55">
+            <figcaption className="mt-3 flex gap-2 font-medium text-[13px] text-paper/55">
               <span className="tnum text-paper/35">{String(i + 1).padStart(2, "0")}</span>
               {CARD_LABELS[id]}
             </figcaption>
@@ -155,7 +155,7 @@ function WaveSection({ report }: { report: WrappedReport }) {
     <section className="mx-auto max-w-[1240px] px-4 py-20 sm:px-6 sm:py-28">
       <div className="grid gap-10 lg:grid-cols-[1fr_2fr] lg:gap-16">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink/55">Your year as a waveform</p>
+          <p className="font-medium text-[13px] text-ink/55">Your year as a waveform</p>
           <h2 className="display mt-4 text-[52px] sm:text-[72px]">Every day of 2026. One bar each.</h2>
           <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-line pt-6 lg:grid-cols-1 lg:gap-6">
             {[
@@ -197,7 +197,7 @@ function PrivacySection() {
     <section id="privacy" className="scroll-mt-16 border-t border-line">
       <div className="mx-auto grid max-w-[1240px] gap-12 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-[1fr_1.2fr]">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink/55">Privacy</p>
+          <p className="font-medium text-[13px] text-ink/55">Privacy</p>
           <h2 className="display mt-4 text-[52px] sm:text-[72px]">We read your plays. Nothing else.</h2>
           <p className="mt-6 max-w-[460px] text-[17px] leading-relaxed text-ink/70">
             Your export is unzipped and read right in your browser. Only the list of plays is used to build your
@@ -319,7 +319,7 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
 
         <div className="relative">
           <HeroDeck report={sampleReport} />
-          <p className="mt-3 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-ink/45">
+          <p className="mt-3 text-center font-medium text-[13px] text-ink/45">
             Sample · tap to flip
           </p>
         </div>

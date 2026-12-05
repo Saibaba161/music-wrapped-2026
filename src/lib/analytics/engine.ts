@@ -232,6 +232,9 @@ export function buildWrappedReport(
   const summaries = bundles.filter((b) => b.summary).map((b) => b.summary!);
 
   for (const b of bundles) {
+    // Apple's Replay ranks the whole year; the handful of untimed recent plays that come with it
+    // would only skew it, so they're left out when Replay is there.
+    if (b.ingestionMethod === "musickit" && b.summary?.topSongs.length) continue;
     for (const e of b.events) {
       rawEvents.push(e);
     }
