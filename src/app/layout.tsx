@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import { Instrument_Serif, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import {
+  Instrument_Serif,
+  Geist,
+  Geist_Mono,
+  Caveat,
+} from "next/font/google";
 import { AudioPreviewProvider } from "@/components/AudioPreviewContext";
 import "./globals.css";
 
@@ -10,16 +15,22 @@ const instrumentSerif = Instrument_Serif({
   variable: "--font-serif",
 });
 
-const plusJakarta = Plus_Jakarta_Sans({
+const geistSans = Geist({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const geistMono = Geist_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-mono",
+});
+
+const caveatHand = Caveat({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-hand",
 });
 
 const appBaseUrl =
@@ -43,7 +54,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${instrumentSerif.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
+      className={`dark ${instrumentSerif.variable} ${geistSans.variable} ${geistMono.variable} ${caveatHand.variable}`}
     >
       <body className="min-h-screen bg-[#07070A] text-[#F5F5F7] font-sans antialiased selection:bg-[#FA2D48]/30 selection:text-white overflow-x-hidden">
         <AudioPreviewProvider>{children}</AudioPreviewProvider>

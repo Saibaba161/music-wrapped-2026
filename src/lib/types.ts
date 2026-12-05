@@ -250,6 +250,14 @@ export interface WrappedReport {
     timeOfDayPersona: string;
     hasTimestamps: boolean;
   };
+  weeklyRidgeline?: {
+    weekLabel: string; // e.g. "Jan 5"
+    hours: number[]; // 24 hourly listening intensities (smoothed minutes)
+    totalMinutes: number;
+    peakHour: number;
+    topArtist?: string;
+  }[];
+  activeDayIndices?: number[]; // 0..364 day-of-year indices with plays (for 365-dot matrix!)
   monthlyEras: MonthlyEra[];
   streaks: {
     longestStreakDays: number;

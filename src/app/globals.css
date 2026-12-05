@@ -4,6 +4,7 @@
   --font-serif: var(--font-serif), Georgia, serif;
   --font-sans: var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-hand: var(--font-hand), "Bradley Hand", cursive;
 }
 
 @layer base {
@@ -68,6 +69,41 @@
 /* Tabular figures for crisp stats */
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+
+/* Dotted-leader rows (editorial receipts & privacy tables) */
+.leader-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.leader-row .dots-fill {
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 1px dotted rgba(255, 255, 255, 0.22);
+  transform: translateY(-4px);
+}
+
+.leader-row-dark .dots-fill {
+  border-bottom: 1px dotted #c6c6cc;
+}
+
+/* Serrated receipt edge mask */
+.receipt-edge {
+  -webkit-mask: linear-gradient(#000, #000) top/100% calc(100% - 7px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/12px 7px repeat-x;
+  mask: linear-gradient(#000, #000) top/100% calc(100% - 7px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/12px 7px repeat-x;
+}
+
+/* Hide scrollbars cleanly for horizontal story card deck */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Custom dark scrollbar */

@@ -13,9 +13,12 @@ export const dynamic = "force-dynamic";
 
 async function loadReportWithDemoFallback(slug: string) {
   const found = getWrappedReport(slug);
-  if (found) return found;
+  const isDemo = slug === "demo-2026" || slug === "maya-2026";
+  if (found && (!isDemo || (found.report.weeklyRidgeline && found.report.weeklyRidgeline.length > 0))) {
+    return found;
+  }
 
-  if (slug === "demo-2026" || slug === "maya-2026") {
+  if (isDemo) {
     const isMaya = slug === "maya-2026";
     const bundles = isMaya
       ? generateFriendDemoSourceBundles(2026)

@@ -19,6 +19,7 @@ import type { WrappedReport } from "@/lib/types";
 import { AlbumArtwork } from "./AlbumArtwork";
 import { PlatformBadge } from "./PlatformBadge";
 import { useAudioPreview } from "./AudioPreviewContext";
+import { JoyplotRidgeline } from "./JoyplotRidgeline";
 
 interface WrappedDashboardProps {
   report: WrappedReport;
@@ -562,6 +563,25 @@ export function WrappedDashboard({
                   </div>
                 </div>
               ))}
+            </div>
+          </section>
+        )}
+
+        {/* Interactive 52-Week Listening Ridgeline (Joyplot) */}
+        {report.weeklyRidgeline && report.weeklyRidgeline.length > 0 && (
+          <section className="glass-panel rounded-[32px] p-6 sm:p-9">
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/45">
+              One Line Per Week
+            </p>
+            <h2 className="mt-1 font-serif text-3xl text-white sm:text-4xl">
+              Your {report.year}, hour by hour
+            </h2>
+            <div className="mt-6">
+              <JoyplotRidgeline
+                weeks={report.weeklyRidgeline}
+                accentColor={accent.primary}
+                height={420}
+              />
             </div>
           </section>
         )}

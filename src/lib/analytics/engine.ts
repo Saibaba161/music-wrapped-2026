@@ -324,6 +324,15 @@ export function buildWrappedReport(
     }
   >();
 
+  // Weekly 24-hour ridgeline buckets (up to 52 weeks across targetYear)
+  const yearStartMs = Date.UTC(year, 0, 1);
+  const weekBuckets = Array.from({ length: 52 }, () => ({
+    hours: Array.from({ length: 24 }, () => 0),
+    ms: 0,
+    artists: new Map<string, number>(),
+  }));
+  const activeDayIndexSet = new Set<number>();
+
   let totalPlays = 0;
   let totalMs = 0;
   let totalSkips = 0;
@@ -455,6 +464,18 @@ export function buildWrappedReport(
         mBucket.trackCounts.set(tKey, existingMt);
 
         const isoDay = e.playedAt.slice(0, 10);
+        const dayOfYear = Math.floor((d.getTime() - yearStartMs) / 86_400_000);
+        if (dayOfYear >= 0 && dayOfYear < 366) {
+          activeDayIndexSet.add(dayOfYear);
+          const weekIdx = Math.min(51, Math.floor(dayOfYear / 7));
+          const wb = weekBuckets[weekIdx];
+          wb.hours[hour] += ms / 60_000;
+          wb.ms += ms;
+          wb.artists.set(
+            aEntry.artist,
+            (wb.artists.get(aEntry.artist) ?? 0) + plays
+          );
+        }
         const dayB = dayBuckets.get(isoDay) ?? {
           plays: 0,
           ms: 0,
@@ -904,6 +925,50 @@ export function buildWrappedReport(
         b.ingestionMethod === "musickit"
     );
 
+  // Build smoothed weekly ridgeline array (trim trailing empty future weeks)
+  let lastActiveWeek = -1;
+  for (let w = 0; w < weekBuckets.length; w++) {
+    if (weekBuckets[w].ms > 0) lastActiveWeek = w;
+  }
+  const weeklyRidgeline =
+    lastActiveWeek >= 3
+      ? weekBuckets.slice(0, lastActiveWeek + 1).map((wb, wIdx) => {
+          const weekDate = new Date(yearStartMs + wIdx * 7 * 86_400_000);
+          const weekLabel = `${MONTH_LABELS[weekDate.getUTCMonth()]} ${weekDate.getUTCDate()}`;
+          // Gentle 3-point kernel smoothing for iconic continuous Joyplot curves
+          const smoothed = wb.hours.map((v, h) => {
+            const prev = wb.hours[(h + 23) % 24];
+            const next = wb.hours[(h + 1) % 24];
+            return Math.round((prev * 0.22 + v * 0.56 + next * 0.22) * 10) / 10;
+          });
+          let pkHour = 21;
+          let pkVal = -1;
+          wb.hours.forEach((v, h) => {
+            if (v > pkVal) {
+              pkVal = v;
+              pkHour = h;
+            }
+          });
+          let topArtist: string | undefined;
+          let topA = -1;
+          for (const [name, c] of wb.artists.entries()) {
+            if (c > topA) {
+              topA = c;
+              topArtist = name;
+            }
+          }
+          return {
+            weekLabel,
+            hours: smoothed,
+            totalMinutes: Math.round(wb.ms / 60_000),
+            peakHour: pkHour,
+            topArtist,
+          };
+        })
+      : undefined;
+
+  const activeDayIndices = Array.from(activeDayIndexSet).sort((a, b) => a - b);
+
   return {
     displayName,
     year,
@@ -943,6 +1008,8 @@ export function buildWrappedReport(
       timeOfDayPersona,
       hasTimestamps: timestampedCount >= 10,
     },
+    weeklyRidgeline,
+    activeDayIndices,
     monthlyEras,
     streaks: {
       longestStreakDays,

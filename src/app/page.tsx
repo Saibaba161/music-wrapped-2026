@@ -6,40 +6,29 @@ import { generateDemoSourceBundles } from "@/lib/demo/sampleData";
 
 export const dynamic = "force-dynamic";
 
-async function getShowcaseData() {
-  try {
-    let found = getWrappedReport("demo-2026");
-    if (!found) {
-      const raw = buildWrappedReport(generateDemoSourceBundles(2026), {
-        displayName: "Alex Mercer",
-        year: 2026,
-      });
-      const enriched = await enrichWrappedReport(raw);
-      enriched.slug = "demo-2026";
-      saveWrappedReport("demo-2026", enriched);
-      found = { report: enriched, views: 1 };
-    }
-
-    const r = found.report;
-    return {
-      heroCover: r.topTracks[0]?.artworkUrl || r.topAlbums[0]?.artworkUrl,
-      sideCoverLeft: r.topAlbums[1]?.artworkUrl || r.topTracks[1]?.artworkUrl,
-      sideCoverRight: r.topAlbums[2]?.artworkUrl || r.topTracks[2]?.artworkUrl,
-      totalMinutes: r.headline.totalMinutes,
-      accent: r.accentPalette.primary,
-      topTracks: r.topTracks.slice(0, 3).map((t) => ({
-        title: t.track,
-        artist: t.artist,
-        artworkUrl: t.artworkUrl,
-        platform: t.dominantPlatform,
-      })),
-    };
-  } catch {
-    return undefined;
+async function getSampleReport() {
+  const existing = getWrappedReport("demo-2026");
+  // Re-seed if missing or older cached version lacked weeklyRidgeline / activeDayIndices
+  if (
+    existing?.report?.weeklyRidgeline &&
+    existing.report.weeklyRidgeline.length > 0 &&
+    existing.report.activeDayIndices &&
+    existing.report.activeDayIndices.length > 0
+  ) {
+    return existing.report;
   }
+
+  const raw = buildWrappedReport(generateDemoSourceBundles(2026), {
+    displayName: "Alex Mercer",
+    year: 2026,
+  });
+  const enriched = await enrichWrappedReport(raw);
+  enriched.slug = "demo-2026";
+  saveWrappedReport("demo-2026", enriched);
+  return enriched;
 }
 
 export default async function HomePage() {
-  const showcase = await getShowcaseData();
-  return <IngestionHub showcase={showcase} />;
+  const sampleReport = await getSampleReport();
+  return <IngestionHub sampleReport={sampleReport} />;
 }
