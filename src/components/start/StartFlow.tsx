@@ -11,6 +11,7 @@ import {
   ArrowUpRight,
   CalendarPlus,
   Check,
+  Clock,
   FileUp,
   Loader2,
   Plus,
@@ -72,6 +73,8 @@ interface Method {
   steps: Step[];
   note?: ReactNode;
   disabled?: string;
+  /** The one we point people to first */
+  best?: boolean;
 }
 
 function Keys({ items }: { items: string[] }) {
@@ -140,7 +143,8 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
         },
       ];
       if (status?.appleMusicKit.configured) {
-        list.push({
+        list.unshift({
+          best: true,
           id: "signin",
           label: "Sign in",
           wait: "Instant",
@@ -152,6 +156,7 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
           note: "Signing in gives your top songs, artists and albums, but not minutes or times. Add a file too for the full picture.",
         });
       }
+      if (!list.some((m) => m.best)) list.find((m) => m.id === "full")!.best = true;
       return list;
     }
     case "youtube":
@@ -192,6 +197,7 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
       return [
         {
           id: "account",
+          best: true,
           label: "Account data",
           wait: "About 5 days",
           gives: "Your last 12 months of plays",
@@ -234,6 +240,7 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
       const list: Method[] = [
         {
           id: "lastfm-file",
+          best: true,
           label: "Last.fm",
           wait: "About a minute",
           gives: "Every scrobble, from any app",
@@ -312,8 +319,41 @@ function AppDot({ id, size = 10 }: { id: AppId; size?: number }) {
   return <AppIcon app={id} size={Math.round(size * 1.9)} />;
 }
 
+/** Which way a source came in, so two Apple Music sources don't look the same. */
+const SOURCE_NAME: Partial<Record<SourceBundle["ingestionMethod"], string>> = {
+  musickit: "Signed in",
+  apple_library_xml: "Mac library",
+  apple_privacy_csv: "Full history",
+  apple_daily_csv: "Full history",
+  yt_takeout: "Google Takeout",
+  spotify_export: "Spotify data",
+  spotify_oauth: "Signed in",
+  listenbrainz: "ListenBrainz",
+  lastfm: "Scrobbles",
+  generic_csv: "CSV file",
+};
+
+function SourceTitle({ bundle, className = "" }: { bundle: SourceBundle; className?: string }) {
+  const how = bundle.platform === "lastfm" && bundle.ingestionMethod === "generic_csv" ? "Scrobbles" : SOURCE_NAME[bundle.ingestionMethod];
+  return (
+    <span className={className}>
+      {appById(appForBundle(bundle))?.name}
+      {how && <span className="font-normal opacity-55"> · {how}</span>}
+    </span>
+  );
+}
+
 function BundleSummary({ bundle }: { bundle: SourceBundle }) {
   const plays = bundle.events.reduce((s, e) => s + Math.max(1, e.playCount ?? 1), 0);
+  if (bundle.ingestionMethod === "musickit") {
+    const top = bundle.summary?.topSongs.length ?? 0;
+    return (
+      <span className="text-[13px] text-ink/60">
+        {top > 0 ? `Replay top ${top} songs` : "Your heavy rotation"}
+        {plays > 0 ? ` · ${fmt(plays)} recent plays` : ""}
+      </span>
+    );
+  }
   return (
     <span className="text-[13px] text-ink/60">
       {fmt(plays)} plays
@@ -383,7 +423,11 @@ export function StartFlow({
   const [dragging, setDragging] = useState(false);
   const [reminded, setReminded] = useState<Partial<Record<AppId, boolean>>>({});
 
-  const methods = useMemo(() => methodsFor(current, status), [current, status]);
+  const methods = useMemo(
+    // The recommended way leads and is picked by default
+    () => [...methodsFor(current, status)].sort((a, b) => Number(Boolean(b.best)) - Number(Boolean(a.best))),
+    [current, status]
+  );
   const method =
     methods.find((m) => m.id === methodByApp[current] && !m.disabled) ?? methods.find((m) => !m.disabled) ?? methods[0];
   const appInfo = appById(current)!;
@@ -616,9 +660,6 @@ export function StartFlow({
                 Continue {apps.length > 0 && <span className="text-paper/50">· {apps.length}</span>}
                 <ArrowRight className="h-4 w-4" />
               </button>
-              <Link href="/w/demo-2026" className="text-[15px] text-ink/60 underline-offset-4 hover:text-ink hover:underline">
-                Just looking? See an example
-              </Link>
             </div>
           </motion.main>
         )}
@@ -674,7 +715,7 @@ export function StartFlow({
                 </h1>
 
                 {methods.length > 1 && (
-                  <div className="mt-8 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" role="radiogroup">
+                  <div className="mt-8 grid gap-4 pt-2 sm:gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" role="radiogroup">
                     {methods.map((m) => {
                       const on = m.id === method.id;
                       return (
@@ -685,21 +726,29 @@ export function StartFlow({
                           aria-checked={on}
                           disabled={Boolean(m.disabled)}
                           onClick={() => setMethodByApp((p) => ({ ...p, [current]: m.id }))}
-                          className={`rounded-[16px] border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
-                            on ? "border-ink bg-white shadow-[0_0_0_1px_#0d0d0f]" : "border-line bg-white/50 hover:border-ink/40"
-                          }`}
+                          className={`relative flex flex-col rounded-[16px] border p-4 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-45 ${
+                            m.best ? "bg-lime" : "bg-white/60"
+                          } ${on ? "border-ink shadow-[0_0_0_1px_#0d0d0f]" : m.best ? "border-lime hover:border-ink/50" : "border-line hover:border-ink/40"}`}
                         >
-                          <span className="flex items-center justify-between gap-2">
-                            <span className="text-[16px] font-semibold">{m.label}</span>
+                          {m.best && (
+                            <span className="absolute -top-2.5 left-4 rounded-full bg-ink px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] text-lime">
+                              Best
+                            </span>
+                          )}
+                          <span className="text-[16px] font-semibold leading-tight">{m.label}</span>
+                          <span className={`mt-1.5 block text-[13px] leading-snug ${m.best ? "text-ink/70" : "text-ink/60"}`}>
+                            {m.gives}
+                          </span>
+                          <span className="mt-auto block pt-3">
                             <span
-                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] ${
-                                m.wait === "Instant" || m.wait === "10 seconds" ? "bg-lime text-ink" : "bg-paper-2 text-ink/70"
+                              className={`flex items-center gap-1.5 border-t pt-2.5 font-mono text-[11px] uppercase tracking-[0.08em] ${
+                                m.best ? "border-ink/15 text-ink" : "border-line text-ink/55"
                               }`}
                             >
+                              <Clock className="h-3.5 w-3.5" />
                               {m.disabled ?? m.wait}
                             </span>
                           </span>
-                          <span className="mt-1.5 block text-[13px] leading-snug text-ink/60">{m.gives}</span>
                         </button>
                       );
                     })}
@@ -856,7 +905,26 @@ export function StartFlow({
                     </form>
                   )}
 
-                  {method.kind === "signin" && (
+                  {method.kind === "signin" && bundles.some((b) => b.ingestionMethod === "musickit") && (
+                    <div className="py-6 text-center">
+                      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-lime text-ink">
+                        <Check className="h-7 w-7" />
+                      </span>
+                      <p className="mt-4 text-[20px] font-semibold">You’re signed in to Apple Music.</p>
+                      <p className="mt-1 text-[14px] text-paper/60">Your Replay top songs, artists and albums are in.</p>
+                      <button
+                        type="button"
+                        onClick={handleAppleSignIn}
+                        disabled={busy === "apple"}
+                        className="mt-4 inline-flex items-center gap-2 text-[13px] text-paper/50 underline-offset-4 hover:text-paper hover:underline"
+                      >
+                        {busy === "apple" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Sign in again
+                      </button>
+                    </div>
+                  )}
+
+                  {method.kind === "signin" && !bundles.some((b) => b.ingestionMethod === "musickit") && (
                     <div className="py-6 text-center">
                       <button
                         type="button"
@@ -885,7 +953,9 @@ export function StartFlow({
                             <Check className="h-3.5 w-3.5" />
                           </span>
                           <div className="min-w-0">
-                            <p className="text-[15px] font-semibold">{appById(appForBundle(b))?.name} added</p>
+                            <p className="text-[15px] font-semibold">
+                              <SourceTitle bundle={b} />
+                            </p>
                             <BundleSummary bundle={b} />
                           </div>
                         </div>
@@ -905,7 +975,7 @@ export function StartFlow({
                       {bundles.map((b) => (
                         <li key={b.id} className="flex items-center gap-2 text-[14px]">
                           <AppDot id={appForBundle(b)} size={8} />
-                          <span className="flex-1 truncate">{appById(appForBundle(b))?.name}</span>
+                          <SourceTitle bundle={b} className="flex-1 truncate" />
                           <button
                             type="button"
                             onClick={() => setBundles((prev) => prev.filter((x) => x.id !== b.id))}
@@ -980,7 +1050,7 @@ export function StartFlow({
               {bundles.map((b) => (
                 <li key={b.id} className="flex items-center gap-3 border-b border-line py-4">
                   <AppDot id={appForBundle(b)} size={12} />
-                  <span className="flex-1 text-[17px] font-medium">{appById(appForBundle(b))?.name}</span>
+                  <SourceTitle bundle={b} className="flex-1 text-[17px] font-medium" />
                   <BundleSummary bundle={b} />
                 </li>
               ))}
@@ -994,19 +1064,6 @@ export function StartFlow({
                   </li>
                 ))}
             </ul>
-
-            <label htmlFor="dname" className="mt-10 block text-[15px] font-semibold">
-              What name should go on your cards?
-            </label>
-            <input
-              id="dname"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Your first name"
-              maxLength={40}
-              className="mt-3 w-full rounded-[16px] border border-line bg-white px-5 py-4 text-[18px] outline-none focus:border-ink"
-            />
-            <p className="mt-2 text-[13px] text-ink/50">Optional. Anyone you share your link with will see it.</p>
 
             {error && (
               <p role="alert" className="mt-6 rounded-[12px] bg-tomato/10 p-3 text-[14px] text-tomato">

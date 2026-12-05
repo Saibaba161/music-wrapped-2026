@@ -94,7 +94,7 @@ function CardRail({ report }: { report: WrappedReport }) {
     railRef.current?.scrollBy({ left: dir * (railRef.current.clientWidth * 0.8), behavior: "smooth" });
 
   return (
-    <section id="example" className="scroll-mt-16 bg-ink py-20 text-paper sm:py-28">
+    <section className="bg-ink py-20 text-paper sm:py-28">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div>
@@ -104,10 +104,6 @@ function CardRail({ report }: { report: WrappedReport }) {
               <br />
               <span className="text-lime">Every one is yours.</span>
             </h2>
-            <p className="mt-5 max-w-[460px] text-[17px] leading-relaxed text-paper/70">
-              Built from your real plays, across every app. Each one saves as a sharp 1080×1920 image for your
-              story.
-            </p>
           </div>
           <div className="flex gap-2">
             <button
@@ -146,14 +142,6 @@ function CardRail({ report }: { report: WrappedReport }) {
         ))}
         <div className="w-px shrink-0" />
       </div>
-      <div className="mx-auto mt-10 max-w-[1240px] px-4 sm:px-6">
-        <Link
-          href="/w/demo-2026"
-          className="inline-flex items-center gap-2 rounded-full bg-paper px-5 py-3 text-[15px] font-medium text-ink transition hover:bg-lime"
-        >
-          Play Alex’s Wrapped <ArrowRight className="h-4 w-4" />
-        </Link>
-      </div>
     </section>
   );
 }
@@ -169,10 +157,6 @@ function WaveSection({ report }: { report: WrappedReport }) {
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink/55">Your year as a waveform</p>
           <h2 className="display mt-4 text-[52px] sm:text-[72px]">Every day of 2026. One bar each.</h2>
-          <p className="mt-5 max-w-[380px] text-[17px] leading-relaxed text-ink/70">
-            Taller means more minutes. Drag across it to find your loudest week, or press play and watch the year go
-            by.
-          </p>
           <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-line pt-6 lg:grid-cols-1 lg:gap-6">
             {[
               ["Days with music", fmt(report.headline.activeDays)],
@@ -188,68 +172,6 @@ function WaveSection({ report }: { report: WrappedReport }) {
         </div>
         <div className="rounded-[24px] bg-paper-2 p-5 sm:p-8">
           <YearWaveform report={report} />
-          <p className="mt-6 border-t border-line pt-4 text-[13px] text-ink/55">
-            Sample: Alex, who listens on Apple Music, YouTube Music and Spotify. You get this chart for your own year.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------ How long ------------------------------ */
-
-function HowSection() {
-  return (
-    <section id="how" className="scroll-mt-16 border-t border-line">
-      <div className="mx-auto max-w-[1240px] px-4 py-20 sm:px-6 sm:py-28">
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink/55">How it works</p>
-        <h2 className="display mt-4 max-w-[900px] text-[52px] sm:text-[80px]">
-          Getting your history is the hard part. <span className="mark">We walk you through it.</span>
-        </h2>
-        <p className="mt-6 max-w-[560px] text-[17px] leading-relaxed text-ink/70">
-          No app lets another app read your full listening history. But every app has to give you a copy when you ask.
-          Here’s how long each one takes.
-        </p>
-
-        <div className="mt-14 border-t-2 border-ink">
-          {APPS.map((app) => (
-            <Link
-              key={app.id}
-              href={`/start?app=${app.id}`}
-              className="group grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 border-b border-line py-6 transition hover:bg-paper-2 sm:grid-cols-[280px_1fr_160px_40px] sm:px-3"
-            >
-              <div className="flex items-center gap-3">
-                {app.id === "other" ? (
-                  <AppIconStack platforms={["tidal", "deezer", "soundcloud"]} size={30} />
-                ) : (
-                  <AppIcon app={app.id} size={30} />
-                )}
-                <span className="display-normal text-[24px] sm:text-[28px]">{app.name}</span>
-              </div>
-              <div className="order-3 col-span-2 text-[15px] leading-relaxed text-ink/70 sm:order-none sm:col-span-1">
-                {app.how}
-              </div>
-              <div className="text-right font-mono text-[13px] uppercase tracking-[0.08em] sm:text-left">
-                {app.wait}
-              </div>
-              <ArrowUpRight className="hidden h-5 w-5 text-ink/40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink sm:block" />
-            </Link>
-          ))}
-        </div>
-
-        <div className="mt-10 flex flex-col gap-5 rounded-[20px] bg-ink p-6 text-paper sm:flex-row sm:items-center sm:justify-between sm:p-8">
-          <p className="max-w-[640px] text-[17px] leading-relaxed">
-            <span className="font-semibold text-lime">Tip:</span> Spotify and Apple’s full history take a few days.
-            Ask for them now, start with the fast ones, and we’ll put a reminder in your calendar for when the rest
-            arrive.
-          </p>
-          <Link
-            href="/start"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-lime px-6 py-3.5 text-[15px] font-semibold text-ink transition hover:brightness-95"
-          >
-            Start now <ArrowRight className="h-4 w-4" />
-          </Link>
         </div>
       </div>
     </section>
@@ -269,7 +191,7 @@ function PrivacySection() {
     "Your passwords or logins",
     "Your files (they’re opened in your browser)",
     "Searches, likes, messages, payments",
-    "Your name, unless you type one",
+    "Your name or email",
   ];
   return (
     <section id="privacy" className="scroll-mt-16 border-t border-line">
@@ -309,10 +231,6 @@ function PrivacySection() {
 
 const FAQ: [string, string][] = [
   ["Is it free?", "Yes. No account, no sign-up, no catch."],
-  [
-    "Why can’t I just log in?",
-    "Spotify and YouTube don’t let other apps read your full listening history, and Apple only shares your top songs. Your data export is the only way to get every play with a time stamp. It’s your data, and every app has to give it to you.",
-  ],
   [
     "Can I combine apps?",
     "That’s the point. Add as many as you like. If the same song shows up twice at the same moment (say, Last.fm scrobbled a Spotify play), we count it once.",
@@ -380,10 +298,6 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
             <br />
             <span className="mark">All of it.</span>
           </h1>
-          <p className="mt-7 max-w-[540px] text-[18px] leading-relaxed text-ink/75 sm:text-[19px]">
-            Spotify Wrapped only counts Spotify. Apple Replay only counts Apple. Bring your history from every app you
-            use and get one Wrapped: real minutes, real top songs, and the hours you actually listen.
-          </p>
 
           <div className="mt-10">
             <p className="text-[14px] font-semibold">Start with the app you use most</p>
@@ -395,19 +309,10 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
                   className="group relative flex min-h-[104px] flex-col justify-between rounded-[16px] border border-line bg-white/60 p-4 transition hover:-translate-y-0.5 hover:border-ink hover:bg-white"
                 >
                   <AppIcon app={a.id} size={36} />
-                  <span>
-                    <span className="block text-[15px] font-semibold leading-tight">{a.name}</span>
-                    <span className="mt-1 block text-[12px] text-ink/55">{a.fastest}</span>
-                  </span>
+                  <span className="block text-[15px] font-semibold leading-tight">{a.name}</span>
                   <ArrowUpRight className="absolute right-3 top-3 h-4 w-4 text-ink/30 transition group-hover:text-ink" />
                 </Link>
               ))}
-            </div>
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px]">
-              <Link href="/w/demo-2026" className="inline-flex items-center gap-1.5 font-medium underline-offset-4 hover:underline">
-                See an example first <ArrowRight className="h-4 w-4" />
-              </Link>
-              <span className="text-ink/50">Free. No account needed.</span>
             </div>
           </div>
         </div>
@@ -422,7 +327,6 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
 
       <CardRail report={sampleReport} />
       <WaveSection report={sampleReport} />
-      <HowSection />
       <PrivacySection />
       <FaqSection />
 

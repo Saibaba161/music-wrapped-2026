@@ -25,13 +25,7 @@ export function SiteNav({ right }: { right?: ReactNode }) {
         <Logo />
         {right ?? (
           <nav className="flex items-center gap-1 text-[14px] sm:gap-6">
-            <a href="#example" className="hidden text-ink/60 transition hover:text-ink sm:inline">
-              Example
-            </a>
-            <a href="#how" className="hidden text-ink/60 transition hover:text-ink sm:inline">
-              How it works
-            </a>
-            <a href="#privacy" className="hidden text-ink/60 transition hover:text-ink md:inline">
+            <a href="#privacy" className="hidden text-ink/60 transition hover:text-ink sm:inline">
               Privacy
             </a>
             <Link
@@ -53,9 +47,6 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-[1240px] flex-col gap-6 px-4 py-10 text-[13px] text-ink/60 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <Logo />
         <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <Link href="/w/demo-2026" className="hover:text-ink">
-            Example Wrapped
-          </Link>
           <Link href="/start" className="hover:text-ink">
             Make yours
           </Link>

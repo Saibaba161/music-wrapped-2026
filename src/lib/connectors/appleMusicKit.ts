@@ -202,8 +202,7 @@ export async function fetchAppleMusicKitBundle(
   }
 
   const events: PlayEvent[] = [];
-  const now = Date.now();
-  (recentRes?.data ?? []).forEach((item, idx) => {
+  (recentRes?.data ?? []).forEach((item) => {
     if (!item.attributes?.name || !item.attributes?.artistName) return;
     const dur = item.attributes.durationInMillis ?? DEFAULT_TRACK_MS;
     events.push({
@@ -212,8 +211,8 @@ export async function fetchAppleMusicKitBundle(
       artist: item.attributes.artistName,
       album: item.attributes.albumName,
       genre: item.attributes.genreNames?.[0],
-      // Apple recent tracks are reverse-chronological without exact timestamps
-      playedAt: new Date(now - idx * 4 * 60_000).toISOString(),
+      // Apple gives recent tracks in order but without play times; leave them untimed so they
+      // don't invent listening hours.
       msPlayed: dur,
       trackDurationMs: dur,
       playCount: 1,
@@ -246,7 +245,7 @@ export async function fetchAppleMusicKitBundle(
   return {
     id: `apple-musickit-${Date.now()}`,
     platform: "apple_music",
-    label: "Apple Music (Live MusicKit Replay)",
+    label: "Apple Music sign-in",
     ingestionMethod: "musickit",
     events,
     summary,
