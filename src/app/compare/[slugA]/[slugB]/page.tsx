@@ -1,37 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getWrappedReport, saveWrappedReport } from "@/lib/db";
-import { buildWrappedReport } from "@/lib/analytics/engine";
-import { enrichWrappedReport } from "@/lib/enrichment/artwork";
-import {
-  generateDemoSourceBundles,
-  generateFriendDemoSourceBundles,
-} from "@/lib/demo/sampleData";
+import { getWrappedReport } from "@/lib/db";
+import { getDemoReport, isDemoSlug } from "@/lib/demo/demoReport";
 import { compareWrappedReports } from "@/lib/analytics/compare";
 import { CompareView } from "@/components/CompareView";
 
 export const dynamic = "force-dynamic";
 
 async function loadOrSeedReport(slug: string) {
-  const existing = getWrappedReport(slug);
-  if (existing) return existing.report;
-
-  if (slug === "demo-2026" || slug === "maya-2026") {
-    const isMaya = slug === "maya-2026";
-    const bundles = isMaya
-      ? generateFriendDemoSourceBundles(2026)
-      : generateDemoSourceBundles(2026);
-    const raw = buildWrappedReport(bundles, {
-      displayName: isMaya ? "Maya Lin" : "Alex Mercer",
-      year: 2026,
-    });
-    const enriched = await enrichWrappedReport(raw);
-    enriched.slug = slug;
-    saveWrappedReport(slug, enriched);
-    return enriched;
-  }
-
-  return null;
+  if (isDemoSlug(slug)) return (await getDemoReport(slug as "demo-2026")).report;
+  return getWrappedReport(slug)?.report ?? null;
 }
 
 interface PageProps {

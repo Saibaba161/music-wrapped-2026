@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Disc3, ArrowLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import type { WrappedReport } from "@/lib/types";
 import { decodeReportFromToken, loadReportLocally } from "@/lib/shareCodec";
 import { WrappedExperience } from "./WrappedExperience";
@@ -55,49 +55,31 @@ export function ClientWrappedFallback({
 
   if (!checked) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#07070A] text-white/70">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-paper text-ink/60">
         <Loader2 className="h-6 w-6 animate-spin" />
-        <p className="mt-3 font-mono text-xs uppercase tracking-[0.2em]">
-          Loading Wrapped 2026...
-        </p>
+        <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.16em]">Loading your Wrapped</p>
       </div>
     );
   }
 
   if (report) {
-    return (
-      <WrappedExperience
-        initialReport={report}
-        startInStoryMode={startInStoryMode}
-      />
-    );
+    return <WrappedExperience initialReport={report} startInStoryMode={startInStoryMode} />;
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#07070A] px-6 text-center">
-      <div className="glass-panel max-w-md rounded-[28px] p-8">
-        <Disc3 className="mx-auto h-8 w-8 text-[#FA2D48]" />
-        <h1 className="mt-4 font-serif text-3xl text-white">
-          Wrapped link not found
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-white/60">
-          We couldn&apos;t find this 2026 Wrapped. Create your own in seconds or explore an example.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Make yours
-          </Link>
-          <Link
-            href="/w/demo-2026"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-xs font-medium text-white transition hover:bg-white/15"
-          >
-            See an example
-          </Link>
-        </div>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-paper px-6 text-center">
+      <h1 className="display text-[64px] sm:text-[96px]">Lost in the mix.</h1>
+      <p className="mt-4 max-w-md text-[17px] leading-relaxed text-ink/65">
+        We couldn’t find this Wrapped. If someone sent it to you, ask them for the full link from their Share
+        button.
+      </p>
+      <div className="mt-8 flex flex-wrap justify-center gap-2">
+        <Link href="/start" className="rounded-full bg-ink px-6 py-3.5 text-[15px] font-semibold text-paper">
+          Make your own
+        </Link>
+        <Link href="/w/demo-2026" className="rounded-full border border-ink px-6 py-3.5 text-[15px] font-semibold">
+          See an example
+        </Link>
       </div>
     </div>
   );

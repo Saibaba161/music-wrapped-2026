@@ -99,7 +99,7 @@ export default function ConnectDiagnosticsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#07070A] pb-24">
+    <div className="dark-surface min-h-screen bg-[#07070A] pb-24 text-[#F5F5F7]">
       <header className="border-b border-white/[0.08] bg-[#07070A]/80 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
           <Link

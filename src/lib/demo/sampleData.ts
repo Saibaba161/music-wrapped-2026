@@ -271,59 +271,111 @@ export function generateDemoSourceBundles(year = 2026): SourceBundle[] {
     spotify: [],
   };
 
-  // Generate 338 days across 2026 (Jan 1 -> Dec 4, 2026)
+  // Generate 338 days across 2026 (Jan 1 -> Dec 4, 2026) with a believable
+  // human rhythm: commutes, late weekends, seasonal swings, monthly "eras",
+  // a couple of quiet vacation weeks and a few heavy weeks.
   const startMs = Date.UTC(year, 0, 1);
   const totalDays = 338;
+
+  // Featured artist per month — gets a big weight boost so each month has its own era.
+  const MONTH_ERA = [
+    "M83",
+    "Kendrick Lamar",
+    "Clairo",
+    "Tame Impala",
+    "Billie Eilish",
+    "Charli xcx",
+    "Fred again..",
+    "Khruangbin",
+    "Radiohead",
+    "Frank Ocean",
+    "Nujabes",
+    "Frank Ocean",
+  ];
+  // Seasonal volume (index = month)
+  const SEASON = [0.85, 0.8, 0.95, 1.0, 1.05, 1.2, 1.3, 1.15, 0.95, 1.25, 1.1, 1.0];
+  // Hour weights (local) for weekdays vs weekends
+  const WEEKDAY_HOURS = [
+    0.35, 0.18, 0.08, 0.02, 0.01, 0.02, 0.15, 0.7, 1.4, 1.1, 0.6, 0.55,
+    0.5, 0.75, 0.65, 0.6, 0.7, 0.95, 1.3, 1.1, 1.0, 1.25, 1.35, 0.85,
+  ];
+  const WEEKEND_HOURS = [
+    0.9, 0.75, 0.45, 0.2, 0.05, 0.02, 0.02, 0.05, 0.12, 0.3, 0.55, 0.85,
+    1.0, 0.95, 0.8, 0.85, 1.05, 1.1, 0.9, 0.8, 0.95, 1.2, 1.45, 1.2,
+  ];
+  const pickWeighted = (weights: number[]) => {
+    const total = weights.reduce((a, b) => a + b, 0);
+    let r = rng() * total;
+    for (let i = 0; i < weights.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return i;
+    }
+    return weights.length - 1;
+  };
+
+  // Per-week multipliers: mostly ~1, a few quiet weeks, a few heavy weeks.
+  const weekMultipliers = Array.from({ length: 53 }, () => 0.7 + rng() * 0.6);
+  for (const w of [9, 31, 32]) weekMultipliers[w] = 0.2; // trips / quiet weeks
+  for (const w of [24, 27, 40, 41]) weekMultipliers[w] = 1.7; // festival season, big October
 
   for (let dayOffset = 0; dayOffset < totalDays; dayOffset++) {
     const dayDate = new Date(startMs + dayOffset * 86_400_000);
     const month = dayDate.getUTCMonth();
+    const dow = dayDate.getUTCDay();
+    const weekend = dow === 0 || dow === 6;
+    const week = Math.floor(dayOffset / 7);
 
     // Ensure a 34-day continuous streak in Oct-Nov (days 275..308)
     const inStreak = dayOffset >= 275 && dayOffset <= 308;
-    // Skip ~16% of days outside the streak for realism
-    if (!inStreak && rng() < 0.16) continue;
+    if (!inStreak && rng() < 0.08 + (weekMultipliers[week] < 0.3 ? 0.5 : 0)) continue;
 
     // Make Oct 14 a big listening day + binge day
     const isBigDay = dayOffset === 286;
-    const playsToday = isBigDay ? 26 : 4 + Math.floor(rng() * 8);
+    const intensity = SEASON[month] * weekMultipliers[week] * (weekend ? 1.15 : 1);
+    const playsToday = isBigDay
+      ? 78
+      : Math.max(2, Math.round((14 + rng() * 22) * intensity));
 
     const eligible = DEMO_CATALOG.filter(
       (c) => !c.months || c.months.includes(month)
-    );
-    const totalWeight = eligible.reduce((s, c) => s + c.weight, 0);
+    ).map((c) => ({
+      item: c,
+      w: c.weight * (c.artist === MONTH_ERA[month] ? 7 : 1),
+    }));
+    const totalWeight = eligible.reduce((s, c) => s + c.w, 0);
+    const hourWeights = weekend ? WEEKEND_HOURS : WEEKDAY_HOURS;
 
     for (let p = 0; p < playsToday; p++) {
       let chosen: CatalogTrack;
-      if (isBigDay && p < 9) {
+      if (isBigDay && p < 14) {
         chosen = DEMO_CATALOG[0]; // Frank Ocean - Nights binge!
       } else {
         let roll = rng() * totalWeight;
-        chosen = eligible[eligible.length - 1];
-        for (const item of eligible) {
-          roll -= item.weight;
+        chosen = eligible[eligible.length - 1].item;
+        for (const e of eligible) {
+          roll -= e.w;
           if (roll <= 0) {
-            chosen = item;
+            chosen = e.item;
             break;
           }
         }
       }
 
-      // Realistic hour distribution
       let hour: number;
-      if (chosen.lateNightBias && rng() < 0.58) {
-        const lateHours = [22, 23, 0, 1, 2];
+      if (chosen.lateNightBias && rng() < 0.45) {
+        const lateHours = [21, 22, 23, 23, 0, 0, 1];
         hour = lateHours[Math.floor(rng() * lateHours.length)];
       } else {
-        const daytimeHours = [8, 9, 10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-        hour = daytimeHours[Math.floor(rng() * daytimeHours.length)];
+        hour = pickWeighted(hourWeights);
+        // Summer nights run later
+        if ((month === 6 || month === 7) && hour >= 20 && rng() < 0.4) hour = (hour + 2) % 24;
       }
       const minute = Math.floor(rng() * 60);
       const ts = new Date(
         Date.UTC(year, dayDate.getUTCMonth(), dayDate.getUTCDate(), hour, minute, 0)
       );
 
-      const isSkipped = chosen.track === "Not Like Us" ? rng() < 0.32 : rng() < 0.05;
+      const isSkipped = chosen.track === "Not Like Us" ? rng() < 0.32 : rng() < 0.06;
       const msPlayed = isSkipped
         ? 8_000 + Math.floor(rng() * 10_000)
         : chosen.durationMs;
@@ -345,8 +397,8 @@ export function generateDemoSourceBundles(year = 2026): SourceBundle[] {
       const targetBucket = chosen.platform as "apple_music" | "youtube_music" | "spotify";
       byPlatform[targetBucket].push(event);
 
-      // Inject ~18 cross-platform overlapping plays so users can see deduplication work
-      if (!isSkipped && chosen.platform === "apple_music" && rng() < 0.015) {
+      // Inject a few cross-platform overlapping plays so deduplication has work to do
+      if (!isSkipped && chosen.platform === "apple_music" && rng() < 0.004) {
         byPlatform.spotify.push({
           ...event,
           platform: "spotify",

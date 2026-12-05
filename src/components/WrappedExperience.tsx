@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { WrappedReport } from "@/lib/types";
-import { StoryMode } from "./StoryMode";
-import { WrappedDashboard } from "./WrappedDashboard";
-import { ShareStudioModal } from "./ShareStudioModal";
+import type { CardId } from "@/components/cards/StoryCards";
+import { StoryPlayer } from "@/components/story/StoryPlayer";
+import { ReportPage } from "@/components/report/ReportPage";
+import { ShareSheet } from "@/components/share/ShareSheet";
+import { isDemoSlugClient } from "@/lib/demoSlugs";
 
 interface WrappedExperienceProps {
   initialReport: WrappedReport;
@@ -12,44 +14,27 @@ interface WrappedExperienceProps {
   startInStoryMode?: boolean;
 }
 
-export function WrappedExperience({
-  initialReport,
-  initialViews,
-  startInStoryMode = true,
-}: WrappedExperienceProps) {
-  const [report, setReport] = useState<WrappedReport>(initialReport);
-  const [mode, setMode] = useState<"story" | "dashboard">(
-    startInStoryMode ? "story" : "dashboard"
-  );
-  const [shareOpen, setShareOpen] = useState(false);
+export function WrappedExperience({ initialReport, startInStoryMode = true }: WrappedExperienceProps) {
+  const [report] = useState<WrappedReport>(initialReport);
+  const [story, setStory] = useState(startInStoryMode);
+  const [share, setShare] = useState<{ open: boolean; card?: CardId }>({ open: false });
+  const isSample = isDemoSlugClient(report.slug);
+
+  const openShare = useCallback((card?: CardId) => setShare({ open: true, card }), []);
+  const exitStory = useCallback(() => {
+    setStory(false);
+    window.scrollTo({ top: 0 });
+  }, []);
 
   return (
     <>
-      {mode === "story" ? (
-        <StoryMode
-          report={report}
-          onExitToDashboard={() => setMode("dashboard")}
-          onOpenShare={() => setShareOpen(true)}
-        />
-      ) : (
-        <WrappedDashboard
-          report={report}
-          views={initialViews}
-          onLaunchStory={() => setMode("story")}
-          onOpenShare={() => setShareOpen(true)}
-        />
-      )}
-
-      <ShareStudioModal
-        open={shareOpen}
+      <ReportPage report={report} isSample={isSample} onPlayStory={() => setStory(true)} onShare={openShare} />
+      {story && <StoryPlayer report={report} isSample={isSample} onExit={exitStory} onShare={openShare} />}
+      <ShareSheet
+        open={share.open}
         report={report}
-        onClose={() => setShareOpen(false)}
-        onSlugUpdated={(newSlug) => {
-          setReport((prev) => ({ ...prev, slug: newSlug }));
-          if (typeof window !== "undefined") {
-            window.history.replaceState(null, "", `/w/${newSlug}`);
-          }
-        }}
+        initialCard={share.card}
+        onClose={() => setShare({ open: false })}
       />
     </>
   );

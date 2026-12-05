@@ -107,36 +107,40 @@ export async function parseUploadedFiles(
     const lower = file.name.toLowerCase();
 
     if (lower.endsWith(".zip")) {
-      const zip = await JSZip.loadAsync(file.content);
-      const entries = Object.values(zip.files).filter((entry) => !entry.dir);
-
-      // Prioritize Apple Play Activity over Daily Tracks if both exist inside same Apple ZIP
-      const hasAppleActivity = entries.some((e) =>
-        e.name.toLowerCase().includes("play activity.csv")
-      );
-
-      for (const entry of entries) {
-        const entryLower = entry.name.toLowerCase();
-        if (entryLower.includes("__macosx") || entryLower.startsWith(".")) continue;
-
-        const isRelevant =
-          entryLower.includes("play activity.csv") ||
-          (!hasAppleActivity && entryLower.includes("play history daily tracks.csv")) ||
-          entryLower.endsWith("watch-history.json") ||
-          entryLower.endsWith("watch-history.html") ||
-          entryLower.includes("streaming_history_audio") ||
-          entryLower.includes("streaminghistory_music") ||
-          entryLower.includes("streaminghistory") ||
-          entryLower.endsWith("library.xml");
-
-        if (!isRelevant) continue;
-
-        const text = await entry.async("string");
-        const baseName = entry.name.split("/").pop() || entry.name;
-        const parsed = sniffAndParseTextFile(baseName, text, targetYear);
-        if (parsed && parsed.events.length > 0) {
-          bundles.push(parsed);
+      // Exports often nest zips (Apple's privacy download, Takeout splits), so walk them recursively.
+      const textFiles: { name: string; text: string }[] = [];
+      const walk = async (content: string | ArrayBuffer | Uint8Array, depth: number) => {
+        const zip = await JSZip.loadAsync(content);
+        const entries = Object.values(zip.files).filter((entry) => !entry.dir);
+        for (const entry of entries) {
+          const entryLower = entry.name.toLowerCase();
+          if (entryLower.includes("__macosx") || entryLower.split("/").pop()?.startsWith(".")) continue;
+          if (entryLower.endsWith(".zip") && depth < 3) {
+            await walk(await entry.async("uint8array"), depth + 1);
+            continue;
+          }
+          const isRelevant =
+            entryLower.includes("play activity.csv") ||
+            entryLower.includes("play history daily tracks.csv") ||
+            entryLower.endsWith("watch-history.json") ||
+            entryLower.endsWith("watch-history.html") ||
+            entryLower.includes("streaming_history_audio") ||
+            entryLower.includes("streaminghistory_music") ||
+            entryLower.includes("streaminghistory") ||
+            entryLower.endsWith("library.xml");
+          if (!isRelevant) continue;
+          textFiles.push({ name: entry.name, text: await entry.async("string") });
         }
+      };
+      await walk(file.content, 0);
+
+      // Prefer Apple's per-play Activity file over the daily rollup when both exist
+      const hasAppleActivity = textFiles.some((f) => f.name.toLowerCase().includes("play activity.csv"));
+      for (const f of textFiles) {
+        if (hasAppleActivity && f.name.toLowerCase().includes("play history daily tracks.csv")) continue;
+        const baseName = f.name.split("/").pop() || f.name;
+        const parsed = sniffAndParseTextFile(baseName, f.text, targetYear);
+        if (parsed && parsed.events.length > 0) bundles.push(parsed);
       }
       continue;
     }

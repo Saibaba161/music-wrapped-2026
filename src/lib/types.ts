@@ -257,7 +257,8 @@ export interface WrappedReport {
     peakHour: number;
     topArtist?: string;
   }[];
-  activeDayIndices?: number[]; // 0..364 day-of-year indices with plays (for 365-dot matrix!)
+  activeDayIndices?: number[];
+  daily?: { m: number; a?: string }[]; // per day-of-year: minutes + top artist
   monthlyEras: MonthlyEra[];
   streaks: {
     longestStreakDays: number;
@@ -305,6 +306,7 @@ export interface WrappedReport {
     traits: string[];
   };
   timezoneOffsetMinutes?: number;
+  demoVersion?: number;
 }
 
 export interface CompatibilityReport {

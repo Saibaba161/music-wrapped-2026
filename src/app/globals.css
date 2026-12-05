@@ -1,103 +1,93 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-serif: var(--font-serif), Georgia, serif;
+  --font-display: var(--font-display), "Arial Narrow", system-ui, sans-serif;
   --font-sans: var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
-  --font-hand: var(--font-hand), "Bradley Hand", cursive;
+  /* legacy aliases used by older screens */
+  --font-serif: var(--font-display), Georgia, serif;
+  --font-hand: var(--font-display), cursive;
+
+  --color-paper: #f5f3ee;
+  --color-paper-2: #ebe8e0;
+  --color-ink: #0d0d0f;
+  --color-ink-2: #1b1b1f;
+  --color-muted: #6e6c66;
+  --color-line: rgba(13, 13, 15, 0.12);
+  --color-lime: #d4ff3a;
+  --color-cobalt: #2a3cff;
+  --color-tomato: #ff4a1c;
+  --color-bubble: #ff9ad5;
+  --color-cream: #f1e6cf;
 }
 
 @layer base {
   html {
-    color-scheme: dark;
-    background-color: #050508;
+    background-color: #f5f3ee;
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
-
   * {
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(13, 13, 15, 0.12);
+  }
+  ::selection {
+    background: #d4ff3a;
+    color: #0d0d0f;
   }
 }
 
-/* Fine micro-noise editorial grain */
-.editorial-grain {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0);
-  background-size: 20px 20px;
+/* Condensed poster display type */
+.display {
+  font-family: var(--font-display);
+  font-stretch: 72%;
+  font-variation-settings: "wdth" 72;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 0.88;
+}
+.display-wide {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 112;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 0.92;
+}
+.display-normal {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 100;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
-/* Specular Album-Art Glass Surface */
-.glass-panel {
-  background: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.07) 0%,
-    rgba(255, 255, 255, 0.025) 45%,
-    rgba(255, 255, 255, 0.015) 100%
-  );
-  backdrop-filter: blur(36px) saturate(140%);
-  -webkit-backdrop-filter: blur(36px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: 0 32px 80px -24px rgba(0, 0, 0, 0.85),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.03);
-}
-
-.glass-card-elevated {
-  background: linear-gradient(
-    160deg,
-    rgba(24, 24, 34, 0.78) 0%,
-    rgba(10, 10, 16, 0.9) 100%
-  );
-  backdrop-filter: blur(44px) saturate(160%);
-  -webkit-backdrop-filter: blur(44px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 40px 100px -20px rgba(0, 0, 0, 0.92),
-    0 0 0 1px rgba(255, 255, 255, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-
-.glass-panel-hover {
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.3s ease,
-    box-shadow 0.3s ease;
-}
-
-.glass-panel-hover:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-/* Tabular figures for crisp stats */
 .tnum {
   font-variant-numeric: tabular-nums;
 }
 
-/* Dotted-leader rows (editorial receipts & privacy tables) */
-.leader-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+/* Highlighter mark */
+.mark {
+  background: linear-gradient(
+    to bottom,
+    transparent 8%,
+    #d4ff3a 8%,
+    #d4ff3a 92%,
+    transparent 92%
+  );
+  padding: 0 0.08em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
-.leader-row .dots-fill {
-  flex: 1;
-  min-width: 12px;
-  border-bottom: 1px dotted rgba(255, 255, 255, 0.22);
-  transform: translateY(-4px);
+/* Grain overlay for poster cards */
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-.leader-row-dark .dots-fill {
-  border-bottom: 1px dotted #c6c6cc;
-}
-
-/* Serrated receipt edge mask */
-.receipt-edge {
-  -webkit-mask: linear-gradient(#000, #000) top/100% calc(100% - 7px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/12px 7px repeat-x;
-  mask: linear-gradient(#000, #000) top/100% calc(100% - 7px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/12px 7px repeat-x;
-}
-
-/* Hide scrollbars cleanly for horizontal story card deck */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -106,18 +96,63 @@
   scrollbar-width: none;
 }
 
-/* Custom dark scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
 }
-::-webkit-scrollbar-track {
-  background: #050508;
+.marquee {
+  animation: marquee 60s linear infinite;
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+.spin-slow {
+  animation: spin-slow 6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee,
+  .spin-slow {
+    animation: none;
+  }
+}
+
+/* ===== Legacy dark-surface utilities (Compare / Connect screens) ===== */
+.glass-panel {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
+  backdrop-filter: blur(36px) saturate(140%);
+  -webkit-backdrop-filter: blur(36px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 32px 80px -24px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.glass-card-elevated {
+  background: linear-gradient(160deg, rgba(24, 24, 34, 0.78), rgba(10, 10, 16, 0.9));
+  backdrop-filter: blur(44px) saturate(160%);
+  -webkit-backdrop-filter: blur(44px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.glass-panel-hover {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease;
+}
+.glass-panel-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.editorial-grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0);
+  background-size: 20px 20px;
+}
+.dark-surface {
+  background: #0b0b0e;
+  color: #f5f5f7;
+}
+.dark-surface * {
+  border-color: rgba(255, 255, 255, 0.08);
 }

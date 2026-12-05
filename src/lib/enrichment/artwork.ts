@@ -9,6 +9,42 @@ interface ItunesResult {
   collectionName?: string;
   primaryGenreName?: string;
   artistName?: string;
+  trackName?: string;
+}
+
+const norm = (v?: string) =>
+  (v ?? "").toLowerCase().normalize("NFKD").replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]+/g, "");
+
+const KNOCKOFF = /tribute|karaoke|lullab|made famous|in the style|instrumental|piano version|cover version|8-bit|string quartet|vitamin string|rockabye/i;
+
+/** iTunes ranks tribute and karaoke albums highly; score results so the real release wins. */
+function pickBestItunes(
+  results: ItunesResult[] | undefined,
+  artist: string,
+  title: string,
+  kind: "song" | "album"
+): ItunesResult | undefined {
+  if (!results?.length) return undefined;
+  const a = norm(artist);
+  const t = norm(title);
+  let best: ItunesResult | undefined;
+  let bestScore = -Infinity;
+  results.forEach((r, i) => {
+    const name = kind === "song" ? r.trackName : r.collectionName;
+    let score = -i * 0.1;
+    const ra = norm(r.artistName);
+    if (ra === a) score += 4;
+    else if (ra.includes(a) || a.includes(ra)) score += 1.5;
+    const rn = norm(name);
+    if (rn === t) score += 3;
+    else if (rn.includes(t)) score += 1;
+    if (KNOCKOFF.test(`${r.collectionName ?? ""} ${r.artistName ?? ""} ${r.trackName ?? ""}`)) score -= 8;
+    if (score > bestScore) {
+      bestScore = score;
+      best = r;
+    }
+  });
+  return best;
 }
 
 function upscaleItunesArtwork(url?: string): string | null {
@@ -36,14 +72,14 @@ async function lookupTrackMetadata(
   artist: string,
   track: string
 ): Promise<ArtworkCacheEntry> {
-  const cacheKey = `track::${artist.toLowerCase().trim()}::${track.toLowerCase().trim()}`;
+  const cacheKey = `track2::${artist.toLowerCase().trim()}::${track.toLowerCase().trim()}`;
   const cached = getCachedArtwork(cacheKey);
   // Refresh cache if older record lacked previewUrl
   if (cached && cached.previewUrl) return cached;
 
   const query = encodeURIComponent(`${artist} ${track}`);
   const res = await fetchWithTimeout(
-    `https://itunes.apple.com/search?term=${query}&media=music&entity=song&limit=1`
+    `https://itunes.apple.com/search?term=${query}&media=music&entity=song&limit=15`
   );
 
   let entry: ArtworkCacheEntry = cached ?? {
@@ -57,7 +93,7 @@ async function lookupTrackMetadata(
   if (res) {
     try {
       const json = (await res.json()) as { results?: ItunesResult[] };
-      const hit = json.results?.[0];
+      const hit = pickBestItunes(json.results, artist, track, "song");
       if (hit) {
         entry = {
           artworkUrl: upscaleItunesArtwork(hit.artworkUrl100) ?? entry.artworkUrl,
@@ -80,13 +116,13 @@ async function lookupAlbumMetadata(
   artist: string,
   album: string
 ): Promise<ArtworkCacheEntry> {
-  const cacheKey = `album::${artist.toLowerCase().trim()}::${album.toLowerCase().trim()}`;
+  const cacheKey = `album2::${artist.toLowerCase().trim()}::${album.toLowerCase().trim()}`;
   const cached = getCachedArtwork(cacheKey);
   if (cached && cached.artworkUrl) return cached;
 
   const query = encodeURIComponent(`${artist} ${album}`);
   const res = await fetchWithTimeout(
-    `https://itunes.apple.com/search?term=${query}&media=music&entity=album&limit=1`
+    `https://itunes.apple.com/search?term=${query}&media=music&entity=album&limit=15`
   );
 
   let entry: ArtworkCacheEntry = cached ?? {
@@ -100,7 +136,7 @@ async function lookupAlbumMetadata(
   if (res) {
     try {
       const json = (await res.json()) as { results?: ItunesResult[] };
-      const hit = json.results?.[0];
+      const hit = pickBestItunes(json.results, artist, album, "album");
       if (hit) {
         entry = {
           artworkUrl: upscaleItunesArtwork(hit.artworkUrl100) ?? entry.artworkUrl,
@@ -120,7 +156,7 @@ async function lookupAlbumMetadata(
 }
 
 async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> {
-  const cacheKey = `artist::${artist.toLowerCase().trim()}`;
+  const cacheKey = `artist2::${artist.toLowerCase().trim()}`;
   const cached = getCachedArtwork(cacheKey);
   if (cached && cached.artworkUrl && cached.previewUrl) return cached;
 
@@ -135,15 +171,27 @@ async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> 
   // Deezer public API returns crisp artist portraits without an API key
   if (!entry.artworkUrl) {
     const dzRes = await fetchWithTimeout(
-      `https://api.deezer.com/search/artist?q=${encodeURIComponent(artist)}&limit=1`
+      `https://api.deezer.com/search/artist?q=${encodeURIComponent(artist)}&limit=10`
     );
     if (dzRes) {
       try {
         const json = (await dzRes.json()) as {
-          data?: { picture_big?: string; picture_xl?: string }[];
+          data?: { name?: string; nb_fan?: number; picture_big?: string; picture_xl?: string }[];
         };
-        const pic = json.data?.[0]?.picture_xl || json.data?.[0]?.picture_big;
-        if (pic) {
+        const target = norm(artist);
+        const candidates = (json.data ?? []).filter((d) => d.picture_xl || d.picture_big);
+        // Exact name match with the most fans beats Deezer's relevance order,
+        // which often surfaces tribute acts ("Frank Ocean (IT)") first.
+        const exact = candidates
+          .filter((d) => norm(d.name) === target)
+          .sort((a, b) => (b.nb_fan ?? 0) - (a.nb_fan ?? 0));
+        const best =
+          exact[0] ??
+          candidates
+            .filter((d) => norm(d.name).startsWith(target))
+            .sort((a, b) => (b.nb_fan ?? 0) - (a.nb_fan ?? 0))[0];
+        const pic = best?.picture_xl || best?.picture_big;
+        if (pic && !/\/artist\/\/|\/images\/artist\/\//.test(pic)) {
           entry.artworkUrl = pic;
         }
       } catch {
@@ -156,12 +204,12 @@ async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> 
   const itRes = await fetchWithTimeout(
     `https://itunes.apple.com/search?term=${encodeURIComponent(
       artist
-    )}&media=music&entity=song&limit=1`
+    )}&media=music&entity=song&limit=15`
   );
   if (itRes) {
     try {
       const json = (await itRes.json()) as { results?: ItunesResult[] };
-      const hit = json.results?.[0];
+      const hit = pickBestItunes(json.results, artist, "", "song");
       if (hit) {
         if (!entry.artworkUrl) {
           entry.artworkUrl = upscaleItunesArtwork(hit.artworkUrl100);

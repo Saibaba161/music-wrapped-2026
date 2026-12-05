@@ -1,21 +1,22 @@
-# Music Wrapped 2026 — Universal Year in Sound
+# Wrapped ’26 — your year in music, from every app
 
-A full-stack **Dark Editorial / Album-Art Glass** web app that unifies listening history across **Apple Music, YouTube Music, Spotify, Last.fm, ListenBrainz**, and generic CSV exports into a single interactive Story Mode (with 30-second audio previews!), analytics dashboard, 2026 Blend compatibility reports, shareable public profiles (`/w/[slug]`), dynamic OpenGraph images, and downloadable 1080p Share Cards.
+One Wrapped for **Apple Music, YouTube Music, Spotify, Last.fm/ListenBrainz** and CSV exports. People bring their history from each app, and get one story: real minutes, top songs, the hours they actually listen.
 
-## Highlights
+## Product
 
-- **3-Tier Data Ingestion**
-  - **Apple Music Live (MusicKit JS v3):** ES256 Developer JWT signing (`GET /api/apple/token`) + official Apple Music Replay (`v1/me/music-summaries`), `recent/played/tracks`, and `heavy-rotation`.
-  - **Live Scrobble APIs:** ListenBrainz (zero keys required) + Last.fm + optional Spotify OAuth.
-  - **Browser-Side File Drop-In (`.zip`, `.csv`, `.json`, `.xml`, `.html`):** Apple Privacy ZIP/CSV, **macOS Music.app `Library.xml`**, Google Takeout `watch-history.json` **and** default `watch-history.html`, Spotify Extended Streaming History (auto-merges shards), plus generic CSVs.
-- **Real Album-Art Color Extraction + 30s Audio Previews**
-  - Automatically enriches top tracks/artists/albums via iTunes Search + Deezer APIs, caches in SQLite, extracts real vibrant accent palettes via `sharp`, and plays 30s AAC audio previews inside Story Mode, Dashboard, and Compare Mode.
-- **2026 Blend / Music Compatibility (`/compare/[slugA]/[slugB]`)**
-  - Head-to-head stats, shared artists/tracks, circadian alignment, and mutual track-swap recommendations (demo: `/compare/demo-2026/maya-2026`).
-- **Apple Dev & Connectors Studio (`/connect`)**
-  - Test ES256 Apple Developer JWT signing live and download realistic sample platform export fixtures.
+- **`/` Landing.** Hero with an app picker and a live deck of sample cards, the 11-card gallery, the year waveform (one bar per day, scrub or press play), how long each export takes, privacy, FAQ.
+- **`/start` Guided flow.** 1) pick your apps 2) exact steps per app, with method choices (e.g. Apple: Mac library in 10 s vs. full history from Apple), deep links, calendar reminders for slow exports, and a drop zone that reads files in the browser (nested zips included) 3) name + reveal.
+- **`/w/[slug]` Your Wrapped.** Full-screen story player (auto-advance, tap/hold/swipe, sound that follows each card) over an editorial stats page. Every card exports as a 1080×1920 PNG; share sheet uses native share on phones.
+- **`/compare/[a]/[b]`** Taste match between two Wrappeds.
 
-## Quick Start
+## Code map
+
+- `src/components/cards/StoryCards.tsx` — the 9:16 poster cards. Sized in container units, so one component renders the hero deck, the story player and the PNG export.
+- `src/components/start/StartFlow.tsx` — the guided export flow and all ingestion (files, ListenBrainz/Last.fm, Apple MusicKit sign-in).
+- `src/components/report/ReportPage.tsx`, `story/StoryPlayer.tsx`, `share/ShareSheet.tsx`, `YearWaveform.tsx`.
+- `src/lib/parsers/*` — export parsers; `src/lib/analytics/engine.ts` — merge, dedupe, stats; `src/lib/enrichment/artwork.ts` — cover art, artist photos and 30 s previews (iTunes + Deezer, skips tribute/karaoke releases).
+
+## Quick start
 
 ```bash
 pnpm install
@@ -23,7 +24,12 @@ cp .env.example .env.local
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) — try **Launch 2026 Multi-Platform Demo** or **Blend Demo** right away.
+Sample Wrapped: `/w/demo-2026`. Sample compare: `/compare/demo-2026/maya-2026`.
+
+## Optional keys
+
+- `LASTFM_API_KEY` turns on Last.fm usernames (ListenBrainz works without a key).
+- `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` turn on “Sign in with Apple Music” (Replay top songs). Check them at `/connect`.
 
 ## Deploying to `wrapped.gdr7.me` (Vercel + Spaceship DNS)
 
@@ -41,5 +47,5 @@ This repo is pre-configured with `vercel.json` and Vercel-safe SQLite paths (`/t
 ## Scripts
 
 - `pnpm dev` — Start local dev server
-- `pnpm test` — Run full Vitest suite (15 tests)
+- `pnpm test` — Run the Vitest suite
 - `pnpm build` — Production build check

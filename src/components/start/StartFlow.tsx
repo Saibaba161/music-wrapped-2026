@@ -1,0 +1,997 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarPlus,
+  Check,
+  FileUp,
+  Loader2,
+  Plus,
+  X,
+} from "lucide-react";
+import type { ConnectorStatus, MusicPlatform, SourceBundle, WrappedReport } from "@/lib/types";
+import { parseUploadedFiles } from "@/lib/parsers";
+import { saveReportLocally } from "@/lib/shareCodec";
+import { downloadExportReminder } from "@/lib/calendarReminder";
+import { APPS, appById, type AppId } from "@/lib/apps";
+import { Logo } from "@/components/site/Site";
+import { fmt, shortDate } from "@/lib/format";
+
+declare global {
+  interface Window {
+    MusicKit?: {
+      configure: (opts: {
+        developerToken: string;
+        app: { name: string; build: string };
+      }) => Promise<{ authorize: () => Promise<string> }> | { authorize: () => Promise<string> };
+      getInstance: () => { authorize: () => Promise<string> };
+    };
+  }
+}
+
+function loadMusicKitScript(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (window.MusicKit) return resolve();
+    const script = document.createElement("script");
+    script.src = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Couldn’t load Apple Music sign-in."));
+    document.head.appendChild(script);
+  });
+}
+
+const PLATFORM_TO_APP: Partial<Record<MusicPlatform, AppId>> = {
+  apple_music: "apple",
+  youtube_music: "youtube",
+  spotify: "spotify",
+  lastfm: "lastfm",
+  listenbrainz: "lastfm",
+};
+const appForBundle = (b: SourceBundle): AppId => PLATFORM_TO_APP[b.platform] ?? "other";
+
+/* ---------------------------- Guide content ---------------------------- */
+
+type Step = { title: ReactNode; body?: ReactNode; action?: { label: string; href: string } };
+
+interface Method {
+  id: string;
+  label: string;
+  wait: string;
+  gives: string;
+  kind: "file" | "username" | "signin";
+  file?: string;
+  slow?: boolean;
+  steps: Step[];
+  note?: ReactNode;
+  disabled?: string;
+}
+
+function Keys({ items }: { items: string[] }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1 align-middle">
+      {items.map((k, i) => (
+        <span key={k} className="inline-flex items-center gap-1">
+          {i > 0 && <span className="text-ink/35">›</span>}
+          <kbd className="rounded-md border border-ink/15 bg-white px-2 py-0.5 font-sans text-[13px] font-medium shadow-[0_1px_0_rgba(13,13,15,0.12)]">
+            {k}
+          </kbd>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
+  switch (app) {
+    case "apple": {
+      const list: Method[] = [
+        {
+          id: "mac",
+          label: "On a Mac",
+          wait: "10 seconds",
+          gives: "Top songs and artists, play counts",
+          kind: "file",
+          file: "Library.xml",
+          steps: [
+            { title: "Open the Music app on your Mac." },
+            {
+              title: (
+                <>
+                  In the menu bar, choose <Keys items={["File", "Library", "Export Library…"]} />
+                </>
+              ),
+            },
+            { title: "Save it anywhere, then drop it here.", body: "The file is called Library.xml." },
+          ],
+          note: "A library export has play counts but not the time of each play, so minutes are an estimate. For exact minutes and your listening hours, also ask Apple for your full history.",
+        },
+        {
+          id: "full",
+          label: "Full history",
+          wait: "Up to 7 days",
+          gives: "Every play, exact minutes, your hours",
+          kind: "file",
+          file: "the zip from Apple",
+          slow: true,
+          steps: [
+            {
+              title: "Go to privacy.apple.com and sign in.",
+              body: "Works on iPhone, iPad or any computer.",
+              action: { label: "Open privacy.apple.com", href: "https://privacy.apple.com/" },
+            },
+            { title: "Choose “Request a copy of your data”." },
+            {
+              title: "Tick “Apple Media Services information”, then Continue and Complete request.",
+              body: "Leave the file size at the default.",
+            },
+            {
+              title: "When Apple emails you, download the zip and drop it here.",
+              body: "No need to unzip it. Apple says it can take up to 7 days.",
+            },
+          ],
+        },
+      ];
+      if (status?.appleMusicKit.configured) {
+        list.push({
+          id: "signin",
+          label: "Sign in",
+          wait: "Instant",
+          gives: "Your Apple Music Replay top songs",
+          kind: "signin",
+          steps: [
+            { title: "Sign in with your Apple Account.", body: "We only ask for your listening history." },
+          ],
+          note: "Signing in gives your top songs, artists and albums, but not minutes or times. Add a file too for the full picture.",
+        });
+      }
+      return list;
+    }
+    case "youtube":
+      return [
+        {
+          id: "takeout",
+          label: "Google Takeout",
+          wait: "About 10 minutes",
+          gives: "Every play with a time stamp",
+          kind: "file",
+          file: "the Takeout zip",
+          slow: true,
+          steps: [
+            {
+              title: "Open Google Takeout. We’ve already picked YouTube for you.",
+              action: {
+                label: "Open Google Takeout",
+                href: "https://takeout.google.com/settings/takeout/custom/youtube",
+              },
+            },
+            {
+              title: (
+                <>
+                  Click <Keys items={["All YouTube data included"]} />, untick everything, then tick only{" "}
+                  <b>history</b>.
+                </>
+              ),
+            },
+            { title: "Click Next step, then Create export." },
+            {
+              title: "When Google emails you, download the zip and drop it here.",
+              body: "Usually within a few minutes. We only count YouTube Music plays, not videos.",
+            },
+          ],
+        },
+      ];
+    case "spotify":
+      return [
+        {
+          id: "account",
+          label: "Account data",
+          wait: "About 5 days",
+          gives: "Your last 12 months of plays",
+          kind: "file",
+          file: "my_spotify_data.zip",
+          slow: true,
+          steps: [
+            {
+              title: "Open your Spotify privacy settings and sign in.",
+              action: { label: "Open Spotify privacy", href: "https://www.spotify.com/account/privacy/" },
+            },
+            { title: "Under “Download your data”, tick Account data, then Request data." },
+            { title: "Confirm the request from the email Spotify sends you." },
+            {
+              title: "When your data is ready, download the zip and drop it here.",
+              body: "Spotify says up to 5 days. No need to unzip it.",
+            },
+          ],
+        },
+        {
+          id: "extended",
+          label: "Extended history",
+          wait: "Up to 30 days",
+          gives: "Every play since you joined, skips too",
+          kind: "file",
+          file: "my_spotify_data.zip",
+          slow: true,
+          steps: [
+            {
+              title: "Open your Spotify privacy settings and sign in.",
+              action: { label: "Open Spotify privacy", href: "https://www.spotify.com/account/privacy/" },
+            },
+            { title: "Tick Extended streaming history, then Request data." },
+            { title: "Confirm the request from the email Spotify sends you." },
+            { title: "When your data is ready, download the zip and drop it here." },
+          ],
+        },
+      ];
+    case "lastfm":
+      return [
+        {
+          id: "lastfm",
+          label: "Last.fm",
+          wait: "Instant",
+          gives: "Every scrobble, from any app",
+          kind: "username",
+          steps: [],
+          disabled: status?.lastfm.configured ? undefined : "Coming soon",
+        },
+        {
+          id: "listenbrainz",
+          label: "ListenBrainz",
+          wait: "Instant",
+          gives: "Every listen, from any app",
+          kind: "username",
+          steps: [],
+        },
+      ].sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled))) as Method[];
+    default:
+      return [
+        {
+          id: "csv",
+          label: "Any export",
+          wait: "Varies",
+          gives: "Tidal, Deezer, SoundCloud, music folders",
+          kind: "file",
+          file: "a CSV or zip",
+          steps: [
+            {
+              title: "Ask your app for a copy of your data.",
+              body: "Tidal, Deezer and SoundCloud all have a privacy or account page for this. Music players like Plex can export a play history.",
+            },
+            {
+              title: "Drop the file here.",
+              body: "Any CSV works if it has a column for the song, the artist and when it was played.",
+            },
+          ],
+        },
+      ];
+  }
+}
+
+/* ------------------------------ Pieces ------------------------------ */
+
+function AppDot({ id, size = 10 }: { id: AppId; size?: number }) {
+  return <span className="shrink-0 rounded-full" style={{ width: size, height: size, background: appById(id)?.color }} />;
+}
+
+function BundleSummary({ bundle }: { bundle: SourceBundle }) {
+  const plays = bundle.events.reduce((s, e) => s + Math.max(1, e.playCount ?? 1), 0);
+  return (
+    <span className="text-[13px] text-ink/60">
+      {fmt(plays)} plays
+      {bundle.dateRange ? ` · ${shortDate(bundle.dateRange.start)} – ${shortDate(bundle.dateRange.end)}` : ""}
+    </span>
+  );
+}
+
+const LOADING_LINES = [
+  "Counting every play",
+  "Merging your apps",
+  "Finding your top songs",
+  "Fetching album art",
+  "Drawing your year",
+];
+
+function Building({ plays }: { plays: number }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((x) => Math.min(x + 1, LOADING_LINES.length - 1)), 1400);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-ink px-6 text-paper"
+    >
+      <svg width="132" height="132" viewBox="0 0 132 132" className="spin-slow" aria-hidden>
+        <circle cx="66" cy="66" r="64" fill="#1b1b1f" />
+        {[52, 44, 36].map((r) => (
+          <circle key={r} cx="66" cy="66" r={r} fill="none" stroke="#f5f3ee" strokeOpacity=".12" />
+        ))}
+        <circle cx="66" cy="66" r="20" fill="#d4ff3a" />
+        <circle cx="66" cy="66" r="3" fill="#0d0d0f" />
+        <path d="M66 10 A56 56 0 0 1 116 40" stroke="#f5f3ee" strokeOpacity=".35" strokeWidth="2" fill="none" />
+      </svg>
+      <p className="display mt-10 text-center text-[44px] sm:text-[64px]">{LOADING_LINES[i]}…</p>
+      <p className="mt-3 font-mono text-[12px] uppercase tracking-[0.16em] text-paper/50 tnum">
+        {fmt(plays)} plays
+      </p>
+    </motion.div>
+  );
+}
+
+/* ------------------------------ Flow ------------------------------ */
+
+export function StartFlow({
+  initialApp,
+  status,
+}: {
+  initialApp?: AppId;
+  status: ConnectorStatus;
+}) {
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const [stage, setStage] = useState<"pick" | "get" | "ready">(initialApp ? "get" : "pick");
+  const [apps, setApps] = useState<AppId[]>(initialApp ? [initialApp] : []);
+  const [current, setCurrent] = useState<AppId>(initialApp ?? "apple");
+  const [methodByApp, setMethodByApp] = useState<Partial<Record<AppId, string>>>({});
+  const [bundles, setBundles] = useState<SourceBundle[]>([]);
+  const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState<null | "files" | "apple" | "user" | "build">(null);
+  const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [reminded, setReminded] = useState<Partial<Record<AppId, boolean>>>({});
+
+  const methods = useMemo(() => methodsFor(current, status), [current, status]);
+  const method =
+    methods.find((m) => m.id === methodByApp[current] && !m.disabled) ?? methods.find((m) => !m.disabled) ?? methods[0];
+  const appInfo = appById(current)!;
+
+  const doneApps = useMemo(() => new Set(bundles.map(appForBundle)), [bundles]);
+  const totalPlays = useMemo(
+    () => bundles.reduce((s, b) => s + b.events.reduce((x, e) => x + Math.max(1, e.playCount ?? 1), 0), 0),
+    [bundles]
+  );
+  const currentBundles = bundles.filter((b) => appForBundle(b) === current);
+
+  useEffect(() => {
+    setError(null);
+  }, [current, method.id]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [stage]);
+
+  const addBundles = useCallback((incoming: SourceBundle[]) => {
+    setBundles((prev) => {
+      const next = [...prev];
+      for (const b of incoming) {
+        const i = next.findIndex((x) => x.platform === b.platform && x.ingestionMethod === b.ingestionMethod);
+        if (i >= 0) next[i] = b;
+        else next.push(b);
+      }
+      return next;
+    });
+    setApps((prev) => {
+      const add = incoming.map(appForBundle).filter((a) => !prev.includes(a));
+      return add.length ? [...prev, ...Array.from(new Set(add))] : prev;
+    });
+  }, []);
+
+  const handleFiles = async (list: FileList | File[]) => {
+    const files = Array.from(list);
+    if (!files.length) return;
+    setError(null);
+    setBusy("files");
+    try {
+      const loaded = await Promise.all(files.map(async (f) => ({ name: f.name, content: await f.arrayBuffer() })));
+      const parsed = await parseUploadedFiles(loaded, 2026);
+      if (!parsed.length) {
+        setError(
+          `We couldn’t find any 2026 listening in ${files.length > 1 ? "those files" : `“${files[0].name}”`}. Check it’s ${method.file ?? "the right file"} and try again.`
+        );
+      } else {
+        addBundles(parsed);
+        const landed = appForBundle(parsed[0]);
+        if (landed !== current) setCurrent(landed);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "We couldn’t read that file.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleAppleSignIn = async () => {
+    setError(null);
+    setBusy("apple");
+    try {
+      const tokenRes = await fetch("/api/apple/token");
+      const tokenData = (await tokenRes.json()) as { developerToken?: string };
+      if (!tokenRes.ok || !tokenData.developerToken) throw new Error("Apple Music sign-in isn’t available right now.");
+      await loadMusicKitScript();
+      if (!window.MusicKit) throw new Error("Apple Music sign-in didn’t start.");
+      const mk = await window.MusicKit.configure({
+        developerToken: tokenData.developerToken,
+        app: { name: "Wrapped 26", build: "2026.2.0" },
+      });
+      const musicUserToken = await mk.authorize();
+      if (!musicUserToken) throw new Error("Sign-in was cancelled.");
+      const res = await fetch("/api/apple/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ musicUserToken, year: 2026 }),
+      });
+      const data = (await res.json()) as { bundle?: SourceBundle; error?: string };
+      if (!res.ok || !data.bundle) throw new Error(data.error || "We couldn’t load your Apple Music history.");
+      addBundles([data.bundle]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Apple Music sign-in failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleUsername = async () => {
+    const u = username.trim();
+    if (!u) return;
+    setError(null);
+    setBusy("user");
+    try {
+      const res = await fetch(method.id === "lastfm" ? "/api/connectors/lastfm" : "/api/connectors/listenbrainz", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: u, year: 2026 }),
+      });
+      const data = (await res.json()) as { bundle?: SourceBundle; error?: string };
+      if (!res.ok || !data.bundle) throw new Error(data.error || `We couldn’t find “${u}” on ${method.label}.`);
+      addBundles([data.bundle]);
+      if (!name) setName(u);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That username didn’t work.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleBuild = async () => {
+    if (!bundles.length) return;
+    setError(null);
+    setBusy("build");
+    try {
+      const res = await fetch("/api/wrapped/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bundles,
+          displayName: name.trim() || "Your 2026",
+          year: 2026,
+          publish: true,
+          timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+        }),
+      });
+      const data = (await res.json()) as { slug?: string; report?: WrappedReport; error?: string };
+      if (!res.ok || !data.slug) throw new Error(data.error || "We couldn’t build your Wrapped.");
+      if (data.report) saveReportLocally(data.slug, data.report);
+      router.push(`/w/${data.slug}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "We couldn’t build your Wrapped.");
+      setBusy(null);
+    }
+  };
+
+  const toggleApp = (id: AppId) =>
+    setApps((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]));
+
+  const nextApp = apps[apps.indexOf(current) + 1];
+  const stepNum = stage === "pick" ? 1 : stage === "get" ? 2 : 3;
+
+  return (
+    <div className="min-h-screen">
+      {busy === "build" && <Building plays={totalPlays} />}
+
+      <header className="sticky top-0 z-40 border-b border-line bg-paper/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6">
+          <Logo />
+          <div className="flex items-center gap-4">
+            <ol className="hidden items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] sm:flex">
+              {["Pick apps", "Get files", "Reveal"].map((label, i) => (
+                <li key={label} className={`flex items-center gap-2 ${i + 1 === stepNum ? "text-ink" : "text-ink/40"}`}>
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
+                      i + 1 < stepNum ? "bg-ink text-paper" : i + 1 === stepNum ? "bg-lime text-ink" : "border border-ink/20"
+                    }`}
+                  >
+                    {i + 1 < stepNum ? <Check className="h-3 w-3" /> : i + 1}
+                  </span>
+                  {label}
+                  {i < 2 && <span className="mx-1 h-px w-5 bg-ink/20" />}
+                </li>
+              ))}
+            </ol>
+            <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink/50 sm:hidden">
+              Step {stepNum} of 3
+            </span>
+            <Link href="/" aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-paper-2">
+              <X className="h-5 w-5" />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <AnimatePresence mode="wait" initial={false}>
+        {/* ------------------------------ PICK ------------------------------ */}
+        {stage === "pick" && (
+          <motion.main
+            key="pick"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            className="mx-auto max-w-[920px] px-4 pb-24 pt-12 sm:px-6 sm:pt-20"
+          >
+            <h1 className="display text-[56px] sm:text-[96px]">Where did you listen this year?</h1>
+            <p className="mt-5 max-w-[520px] text-[18px] leading-relaxed text-ink/70">
+              Pick every app you used. We’ll show you how to get your history from each one.
+            </p>
+            <div className="mt-10 grid gap-3 sm:grid-cols-2">
+              {APPS.map((a) => {
+                const on = apps.includes(a.id);
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => toggleApp(a.id)}
+                    aria-pressed={on}
+                    className={`flex items-center gap-4 rounded-[18px] border p-5 text-left transition ${
+                      on ? "border-ink bg-ink text-paper" : "border-line bg-white/60 hover:border-ink/40"
+                    } ${a.id === "other" ? "sm:col-span-2" : ""}`}
+                  >
+                    <AppDot id={a.id} size={14} />
+                    <span className="flex-1">
+                      <span className="block text-[18px] font-semibold">{a.name}</span>
+                      <span className={`block text-[14px] ${on ? "text-paper/60" : "text-ink/55"}`}>{a.fastest}</span>
+                    </span>
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-full border ${
+                        on ? "border-lime bg-lime text-ink" : "border-ink/20"
+                      }`}
+                    >
+                      {on && <Check className="h-4 w-4" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-10 flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                disabled={!apps.length}
+                onClick={() => {
+                  setCurrent(apps[0]);
+                  setStage("get");
+                }}
+                className="inline-flex items-center gap-2 rounded-full bg-ink px-7 py-4 text-[16px] font-semibold text-paper transition hover:bg-ink-2 disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                Continue {apps.length > 0 && <span className="text-paper/50">· {apps.length}</span>}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <Link href="/w/demo-2026" className="text-[15px] text-ink/60 underline-offset-4 hover:text-ink hover:underline">
+                Just looking? See an example
+              </Link>
+            </div>
+          </motion.main>
+        )}
+
+        {/* ------------------------------ GET ------------------------------ */}
+        {stage === "get" && (
+          <motion.main
+            key="get"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            className="mx-auto max-w-[1240px] px-4 pb-32 pt-8 sm:px-6 sm:pt-12"
+          >
+            {/* App tabs */}
+            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+              {apps.map((id) => {
+                const a = appById(id)!;
+                const done = doneApps.has(id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setCurrent(id)}
+                    className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-[14px] font-medium transition ${
+                      current === id ? "border-ink bg-ink text-paper" : "border-line bg-white/60 hover:border-ink/40"
+                    }`}
+                  >
+                    {done ? (
+                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-lime text-ink">
+                        <Check className="h-3 w-3" />
+                      </span>
+                    ) : (
+                      <AppDot id={id} />
+                    )}
+                    {a.name}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setStage("pick")}
+                className="flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-ink/25 px-4 py-2 text-[14px] text-ink/60 transition hover:border-ink hover:text-ink"
+              >
+                <Plus className="h-4 w-4" /> Add app
+              </button>
+            </div>
+
+            <div className="mt-10 grid gap-10 lg:grid-cols-[1.35fr_1fr] lg:gap-14">
+              {/* Left: instructions */}
+              <section>
+                <h1 className="display text-[48px] sm:text-[76px]">
+                  {current === "lastfm" ? "Type your username." : `Get your ${appInfo.name} history.`}
+                </h1>
+
+                {methods.length > 1 && (
+                  <div className="mt-8 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" role="radiogroup">
+                    {methods.map((m) => {
+                      const on = m.id === method.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          disabled={Boolean(m.disabled)}
+                          onClick={() => setMethodByApp((p) => ({ ...p, [current]: m.id }))}
+                          className={`rounded-[16px] border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                            on ? "border-ink bg-white shadow-[0_0_0_1px_#0d0d0f]" : "border-line bg-white/50 hover:border-ink/40"
+                          }`}
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-[16px] font-semibold">{m.label}</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] ${
+                                m.wait === "Instant" || m.wait === "10 seconds" ? "bg-lime text-ink" : "bg-paper-2 text-ink/70"
+                              }`}
+                            >
+                              {m.disabled ?? m.wait}
+                            </span>
+                          </span>
+                          <span className="mt-1.5 block text-[13px] leading-snug text-ink/60">{m.gives}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {method.steps.length > 0 && (
+                  <ol className="mt-10 border-t-2 border-ink">
+                    {method.steps.map((s, i) => (
+                      <li key={i} className="grid grid-cols-[44px_1fr] gap-4 border-b border-line py-6">
+                        <span className="display text-[36px] leading-none tnum">{i + 1}</span>
+                        <div>
+                          <p className="text-[18px] font-medium leading-snug">{s.title}</p>
+                          {s.body && <p className="mt-1.5 text-[15px] leading-relaxed text-ink/60">{s.body}</p>}
+                          {s.action && (
+                            <a
+                              href={s.action.href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-4 inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-[14px] font-semibold text-paper transition hover:bg-ink-2"
+                            >
+                              {s.action.label} <ArrowUpRight className="h-4 w-4" />
+                            </a>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+
+                {method.kind === "username" && (
+                  <p className="mt-6 max-w-[520px] text-[17px] leading-relaxed text-ink/70">
+                    If you scrobble, your whole year is already counted. It works for every app you scrobble from:
+                    Apple Music, Spotify, Tidal, YouTube Music and more.
+                  </p>
+                )}
+
+                {method.note && (
+                  <p className="mt-6 rounded-[14px] bg-paper-2 p-4 text-[14px] leading-relaxed text-ink/70">{method.note}</p>
+                )}
+
+                {method.slow && (
+                  <div className="mt-6 flex flex-col gap-3 rounded-[16px] border border-line p-5 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-[15px] leading-snug">
+                      <b>Waiting on {appInfo.name}?</b>{" "}
+                      <span className="text-ink/60">
+                        {nextApp ? `Carry on with ${appById(nextApp)?.name} and come back later.` : "We’ll remind you when it should be ready."}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadExportReminder(appInfo.name, current === "youtube" ? 1 : 5, `/start?app=${current}`);
+                        setReminded((r) => ({ ...r, [current]: true }));
+                      }}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-ink px-4 py-2.5 text-[14px] font-medium transition hover:bg-ink hover:text-paper"
+                    >
+                      {reminded[current] ? <Check className="h-4 w-4" /> : <CalendarPlus className="h-4 w-4" />}
+                      {reminded[current] ? "Added to calendar" : "Remind me"}
+                    </button>
+                  </div>
+                )}
+              </section>
+
+              {/* Right: drop / connect panel */}
+              <aside className="lg:sticky lg:top-24 lg:self-start">
+                <div className="rounded-[24px] bg-ink p-5 text-paper sm:p-6">
+                  {method.kind === "file" && (
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragging(true);
+                      }}
+                      onDragLeave={() => setDragging(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDragging(false);
+                        handleFiles(e.dataTransfer.files);
+                      }}
+                      className={`flex min-h-[260px] flex-col items-center justify-center rounded-[18px] border-2 border-dashed px-6 py-10 text-center transition ${
+                        dragging ? "border-lime bg-lime/10" : "border-paper/20"
+                      }`}
+                    >
+                      {busy === "files" ? (
+                        <>
+                          <Loader2 className="h-8 w-8 animate-spin text-lime" />
+                          <p className="mt-4 text-[16px]">Reading your file…</p>
+                          <p className="mt-1 text-[13px] text-paper/50">Big exports can take a few seconds.</p>
+                        </>
+                      ) : (
+                        <>
+                          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-lime text-ink">
+                            <FileUp className="h-6 w-6" />
+                          </span>
+                          <p className="display-normal mt-5 text-[24px]">Drop {method.file} here</p>
+                          <p className="mt-1 text-[14px] text-paper/55">It’s read in your browser. It never gets uploaded.</p>
+                          <button
+                            type="button"
+                            onClick={() => fileRef.current?.click()}
+                            className="mt-6 rounded-full bg-paper px-5 py-2.5 text-[14px] font-semibold text-ink transition hover:bg-lime"
+                          >
+                            Choose file
+                          </button>
+                        </>
+                      )}
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        multiple
+                        accept=".zip,.json,.csv,.xml,.html"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files) handleFiles(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {method.kind === "username" && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleUsername();
+                      }}
+                      className="py-2"
+                    >
+                      <label htmlFor="uname" className="text-[14px] text-paper/60">
+                        Your {method.label} username
+                      </label>
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          id="uname"
+                          value={username}
+                          onChange={(e) => setUsername(e.target.value)}
+                          placeholder="e.g. alexm"
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          className="min-w-0 flex-1 rounded-full border border-paper/20 bg-transparent px-5 py-3.5 text-[16px] outline-none placeholder:text-paper/30 focus:border-lime"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!username.trim() || busy === "user"}
+                          className="inline-flex items-center gap-2 rounded-full bg-lime px-5 py-3.5 text-[15px] font-semibold text-ink disabled:opacity-40"
+                        >
+                          {busy === "user" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add"}
+                        </button>
+                      </div>
+                      <p className="mt-3 text-[13px] text-paper/50">
+                        {method.id === "lastfm"
+                          ? "Your profile needs to be public. Big libraries take a moment."
+                          : "Public listens only. No password needed."}
+                      </p>
+                    </form>
+                  )}
+
+                  {method.kind === "signin" && (
+                    <div className="py-6 text-center">
+                      <button
+                        type="button"
+                        onClick={handleAppleSignIn}
+                        disabled={busy === "apple"}
+                        className="inline-flex items-center gap-2 rounded-full bg-paper px-6 py-3.5 text-[16px] font-semibold text-ink transition hover:bg-lime disabled:opacity-50"
+                      >
+                        {busy === "apple" && <Loader2 className="h-4 w-4 animate-spin" />}
+                        Sign in with Apple Music
+                      </button>
+                      <p className="mt-3 text-[13px] text-paper/50">Apple asks you to approve access.</p>
+                    </div>
+                  )}
+
+                  {error && (
+                    <p role="alert" className="mt-4 rounded-[12px] bg-tomato/15 p-3 text-[14px] leading-snug text-[#ffb4a2]">
+                      {error}
+                    </p>
+                  )}
+
+                  {currentBundles.length > 0 && (
+                    <div className="mt-4 rounded-[16px] bg-lime p-4 text-ink">
+                      {currentBundles.map((b) => (
+                        <div key={b.id} className="flex items-start gap-3">
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-lime">
+                            <Check className="h-3.5 w-3.5" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-[15px] font-semibold">{appById(appForBundle(b))?.name} added</p>
+                            <BundleSummary bundle={b} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Sources so far */}
+                {bundles.length > 0 && (
+                  <div className="mt-4 rounded-[20px] border border-line bg-white/60 p-5">
+                    <div className="flex items-baseline justify-between">
+                      <p className="text-[14px] font-semibold">In your Wrapped</p>
+                      <p className="font-mono text-[12px] tnum text-ink/55">{fmt(totalPlays)} plays</p>
+                    </div>
+                    <ul className="mt-3 space-y-2">
+                      {bundles.map((b) => (
+                        <li key={b.id} className="flex items-center gap-2 text-[14px]">
+                          <AppDot id={appForBundle(b)} size={8} />
+                          <span className="flex-1 truncate">{appById(appForBundle(b))?.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setBundles((prev) => prev.filter((x) => x.id !== b.id))}
+                            className="text-ink/40 hover:text-ink"
+                            aria-label={`Remove ${appById(appForBundle(b))?.name}`}
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </aside>
+            </div>
+
+            {/* Bottom bar */}
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/90 backdrop-blur-md">
+              <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
+                <p className="hidden text-[14px] text-ink/60 sm:block">
+                  {bundles.length === 0
+                    ? "Add at least one app to continue."
+                    : `${bundles.length} ${bundles.length === 1 ? "source" : "sources"} ready. You can add more any time before you reveal.`}
+                </p>
+                <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+                  {nextApp && (
+                    <button
+                      type="button"
+                      onClick={() => setCurrent(nextApp)}
+                      className="rounded-full border border-line px-5 py-3 text-[15px] font-medium transition hover:border-ink"
+                    >
+                      Next: {appById(nextApp)?.name}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!bundles.length}
+                    onClick={() => setStage("ready")}
+                    className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-[15px] font-semibold text-paper transition hover:bg-ink-2 disabled:opacity-30"
+                  >
+                    Continue <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </motion.main>
+        )}
+
+        {/* ------------------------------ READY ------------------------------ */}
+        {stage === "ready" && (
+          <motion.main
+            key="ready"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            className="mx-auto max-w-[760px] px-4 pb-24 pt-12 sm:px-6 sm:pt-20"
+          >
+            <button
+              type="button"
+              onClick={() => setStage("get")}
+              className="inline-flex items-center gap-1.5 text-[14px] text-ink/60 hover:text-ink"
+            >
+              <ArrowLeft className="h-4 w-4" /> Back
+            </button>
+            <h1 className="display mt-6 text-[64px] sm:text-[110px]">
+              Ready.
+              <br />
+              <span className="mark tnum">{fmt(totalPlays)} plays.</span>
+            </h1>
+
+            <ul className="mt-10 border-t-2 border-ink">
+              {bundles.map((b) => (
+                <li key={b.id} className="flex items-center gap-3 border-b border-line py-4">
+                  <AppDot id={appForBundle(b)} size={12} />
+                  <span className="flex-1 text-[17px] font-medium">{appById(appForBundle(b))?.name}</span>
+                  <BundleSummary bundle={b} />
+                </li>
+              ))}
+              {apps
+                .filter((a) => !doneApps.has(a))
+                .map((a) => (
+                  <li key={a} className="flex items-center gap-3 border-b border-line py-4 text-ink/45">
+                    <AppDot id={a} size={12} />
+                    <span className="flex-1 text-[17px]">{appById(a)?.name}</span>
+                    <span className="text-[13px]">Not added</span>
+                  </li>
+                ))}
+            </ul>
+
+            <label htmlFor="dname" className="mt-10 block text-[15px] font-semibold">
+              What name should go on your cards?
+            </label>
+            <input
+              id="dname"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your first name"
+              maxLength={40}
+              className="mt-3 w-full rounded-[16px] border border-line bg-white px-5 py-4 text-[18px] outline-none focus:border-ink"
+            />
+            <p className="mt-2 text-[13px] text-ink/50">Optional. Anyone you share your link with will see it.</p>
+
+            {error && (
+              <p role="alert" className="mt-6 rounded-[12px] bg-tomato/10 p-3 text-[14px] text-tomato">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleBuild}
+              disabled={busy === "build"}
+              className="mt-10 inline-flex w-full items-center justify-center gap-3 rounded-full bg-ink px-8 py-5 text-[18px] font-semibold text-paper transition hover:bg-ink-2 sm:w-auto"
+            >
+              Reveal my 2026 <ArrowRight className="h-5 w-5" />
+            </button>
+          </motion.main>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

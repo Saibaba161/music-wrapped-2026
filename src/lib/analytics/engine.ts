@@ -969,6 +969,20 @@ export function buildWrappedReport(
 
   const activeDayIndices = Array.from(activeDayIndexSet).sort((a, b) => a - b);
 
+  // Day-by-day minutes + top artist (powers the year waveform)
+  const daysInYear = (Date.UTC(year + 1, 0, 1) - yearStartMs) / 86_400_000;
+  const daily: { m: number; a?: string }[] = Array.from({ length: daysInYear }, () => ({ m: 0 }));
+  for (const [iso, info] of dayBuckets.entries()) {
+    const idx = Math.floor((Date.parse(`${iso}T00:00:00Z`) - yearStartMs) / 86_400_000);
+    if (idx < 0 || idx >= daysInYear) continue;
+    const byArtist = new Map<string, number>();
+    for (const t of info.tracks.values()) byArtist.set(t.artist, (byArtist.get(t.artist) ?? 0) + t.count);
+    let topA: string | undefined;
+    let topC = -1;
+    for (const [a, c] of byArtist) if (c > topC) { topC = c; topA = a; }
+    daily[idx] = { m: Math.round(info.ms / 60_000), a: topA };
+  }
+
   return {
     displayName,
     year,
@@ -1010,6 +1024,7 @@ export function buildWrappedReport(
     },
     weeklyRidgeline,
     activeDayIndices,
+    daily: timestampedCount >= 10 ? daily : undefined,
     monthlyEras,
     streaks: {
       longestStreakDays,

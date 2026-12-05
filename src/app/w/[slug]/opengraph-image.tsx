@@ -1,108 +1,49 @@
 import { ImageResponse } from "next/og";
 import { getWrappedReport } from "@/lib/db";
+import { getDemoReport, isDemoSlug } from "@/lib/demo/demoReport";
 
 export const runtime = "nodejs";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default async function OpenGraphImage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default async function OpenGraphImage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const found = getWrappedReport(slug);
+  const found = isDemoSlug(slug) ? await getDemoReport(slug as "demo-2026") : getWrappedReport(slug);
+  const r = found?.report;
 
-  const displayName = found?.report.displayName ?? "Music Wrapped";
-  const year = found?.report.year ?? 2026;
-  const minutes = found?.report.headline.totalMinutes.toLocaleString() ?? "2026";
-  const topArtist = found?.report.topArtists[0]?.artist ?? "Universal Sound";
-  const archetype = found?.report.persona.archetype ?? "Year in Sound";
-  const platforms =
-    found?.report.platforms.map((p) => p.name).join(" · ") ??
-    "Apple Music · YouTube Music · Spotify";
-  const accent = found?.report.accentPalette.primary ?? "#FA2D48";
+  const name = r?.displayName && !/^your\b/i.test(r.displayName) ? `${r.displayName.split(/\s+/)[0]}’s` : "My";
+  const minutes = r ? r.headline.totalMinutes.toLocaleString("en-US") : "";
+  const artists = r?.topArtists.slice(0, 3).map((a) => a.artist) ?? [];
+  const covers = Array.from(
+    new Set([...(r?.topAlbums ?? []).map((a) => a.artworkUrl), ...(r?.topTracks ?? []).map((t) => t.artworkUrl)].filter(Boolean))
+  ).slice(0, 4) as string[];
 
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "56px 68px",
-          backgroundImage: "linear-gradient(135deg, #07070A 0%, #161422 55%, #1F101A 100%)",
-          color: "#FFFFFF",
-          fontFamily: "sans-serif",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            fontSize: 20,
-            letterSpacing: "0.18em",
-            color: "rgba(255,255,255,0.65)",
-            textTransform: "uppercase",
-          }}
-        >
-          <span>{`MUSIC WRAPPED ${year}`}</span>
-          <span style={{ color: accent }}>{platforms}</span>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "flex", fontSize: 72, fontWeight: 700, lineHeight: 1.05 }}>
-            {`${displayName}'s ${year}`}
-          </div>
-          <div style={{ display: "flex", fontSize: 30, color: "rgba(255,255,255,0.72)" }}>
-            {archetype}
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            gap: 48,
-            padding: "28px 36px",
-            borderRadius: 24,
-            backgroundColor: "rgba(255,255,255,0.06)",
-            border: "1px solid rgba(255,255,255,0.14)",
-          }}
-        >
+      <div style={{ width: "100%", height: "100%", display: "flex", background: "#d4ff3a", color: "#0d0d0f", padding: 56 }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1 }}>
+          <div style={{ display: "flex", fontSize: 22, letterSpacing: 4, textTransform: "uppercase" }}>Wrapped ’26</div>
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <span
-              style={{
-                fontSize: 16,
-                color: "rgba(255,255,255,0.5)",
-                letterSpacing: "0.15em",
-              }}
-            >
-              MINUTES
-            </span>
-            <span style={{ fontSize: 46, fontWeight: 700, marginTop: 6 }}>
-              {minutes}
-            </span>
+            <div style={{ fontSize: 112, fontWeight: 800, letterSpacing: -5, lineHeight: 0.95 }}>{name}</div>
+            <div style={{ fontSize: 112, fontWeight: 800, letterSpacing: -5, lineHeight: 0.95 }}>{`${r?.year ?? 2026} in music`}</div>
+            {minutes && (
+              <div style={{ display: "flex", marginTop: 28, fontSize: 34 }}>
+                <span style={{ background: "#0d0d0f", color: "#d4ff3a", padding: "4px 14px", fontWeight: 700 }}>{minutes} minutes</span>
+              </div>
+            )}
           </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <span
-              style={{
-                fontSize: 16,
-                color: "rgba(255,255,255,0.5)",
-                letterSpacing: "0.15em",
-              }}
-            >
-              #1 ARTIST
-            </span>
-            <span style={{ fontSize: 46, fontWeight: 700, marginTop: 6 }}>
-              {topArtist}
-            </span>
-          </div>
+          <div style={{ display: "flex", fontSize: 26, opacity: 0.75 }}>{artists.join(" · ")}</div>
         </div>
+        {covers.length >= 4 && (
+          <div style={{ display: "flex", flexWrap: "wrap", width: 440, height: 440, alignSelf: "center", transform: "rotate(-5deg)", gap: 10 }}>
+            {covers.map((c) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={c} src={c} width={215} height={215} style={{ objectFit: "cover" }} alt="" />
+            ))}
+          </div>
+        )}
       </div>
     ),
-    { ...size }
+    size
   );
 }

@@ -1,0 +1,55 @@
+import { describe, it, expect } from "vitest";
+import JSZip from "jszip";
+import { buildWrappedReport } from "../analytics/engine";
+import { generateDemoSourceBundles } from "../demo/sampleData";
+import { parseUploadedFiles } from "../parsers";
+import { firstName, hourLabel, hourTotals, shortDate } from "../format";
+
+describe("year waveform data", () => {
+  it("gives one entry per day whose minutes add up to the year", () => {
+    const r = buildWrappedReport(generateDemoSourceBundles(2026), { displayName: "Alex", year: 2026 });
+    expect(r.daily).toHaveLength(365);
+    const sum = r.daily!.reduce((s, d) => s + d.m, 0);
+    // per-day rounding only
+    expect(Math.abs(sum - r.headline.totalMinutes)).toBeLessThan(365);
+    const big = r.daily!.reduce((a, b) => (b.m > a.m ? b : a));
+    expect(big.a).toBeTruthy();
+  });
+
+  it("has a varied sample year (distinct monthly eras, busy evenings)", () => {
+    const r = buildWrappedReport(generateDemoSourceBundles(2026), { displayName: "Alex", year: 2026 });
+    const eraArtists = new Set(r.monthlyEras.filter((m) => m.plays > 0).map((m) => m.topArtist));
+    expect(eraArtists.size).toBeGreaterThanOrEqual(7);
+    const hours = hourTotals(r.listeningClock.matrix);
+    expect(hours[22]).toBeGreaterThan(hours[4] * 5);
+  });
+});
+
+describe("nested zip exports", () => {
+  it("finds Apple play activity inside a zip inside a zip", async () => {
+    const csv = [
+      "Song Name,Artist Name,Album Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds,End Reason Type",
+      "Nights,Frank Ocean,Blonde,2026-03-01T22:10:00Z,307000,307000,NATURAL_END_OF_TRACK",
+      "Ivy,Frank Ocean,Blonde,2026-03-02T09:00:00Z,249000,249000,NATURAL_END_OF_TRACK",
+    ].join("\n");
+    const inner = new JSZip();
+    inner.file("Apple Music Activity/Apple Music Play Activity.csv", csv);
+    const outer = new JSZip();
+    outer.file("Apple_Media_Services.zip", await inner.generateAsync({ type: "uint8array" }));
+    const buf = await outer.generateAsync({ type: "arraybuffer" });
+    const bundles = await parseUploadedFiles([{ name: "Apple Media Services information.zip", content: buf }], 2026);
+    expect(bundles).toHaveLength(1);
+    expect(bundles[0].platform).toBe("apple_music");
+    expect(bundles[0].events).toHaveLength(2);
+  });
+});
+
+describe("format helpers", () => {
+  it("formats names, hours and dates", () => {
+    expect(firstName("Alex Mercer")).toBe("Alex’s");
+    expect(firstName("Your 2026")).toBe("Your");
+    expect(hourLabel(0)).toBe("12 AM");
+    expect(hourLabel(23)).toBe("11 PM");
+    expect(shortDate("2026-10-14")).toBe("Oct 14");
+  });
+});

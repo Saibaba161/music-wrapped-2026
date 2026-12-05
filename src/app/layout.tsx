@@ -1,18 +1,13 @@
-import type { Metadata } from "next";
-import {
-  Instrument_Serif,
-  Geist,
-  Geist_Mono,
-  Caveat,
-} from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Archivo, Geist, Geist_Mono } from "next/font/google";
 import { AudioPreviewProvider } from "@/components/AudioPreviewContext";
 import "./globals.css";
 
-const instrumentSerif = Instrument_Serif({
+const archivo = Archivo({
   subsets: ["latin"],
-  weight: "400",
+  axes: ["wdth"],
   style: ["normal", "italic"],
-  variable: "--font-serif",
+  variable: "--font-display",
 });
 
 const geistSans = Geist({
@@ -27,12 +22,6 @@ const geistMono = Geist_Mono({
   variable: "--font-mono",
 });
 
-const caveatHand = Caveat({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-hand",
-});
-
 const appBaseUrl =
   process.env.NEXT_PUBLIC_APP_URL ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -41,9 +30,13 @@ const appBaseUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(appBaseUrl),
-  title: "Music Wrapped 2026 — Universal Year in Sound",
+  title: "Wrapped ’26 — your year in music, from every app",
   description:
-    "Combine Apple Music, YouTube Music, Spotify, Last.fm, and ListenBrainz into one sleek, shareable 2026 Wrapped.",
+    "One Wrapped for Apple Music, YouTube Music, Spotify and Last.fm. Your real minutes, top songs, and the hours you actually listen.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#F5F3EE",
 };
 
 export default function RootLayout({
@@ -54,9 +47,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${instrumentSerif.variable} ${geistSans.variable} ${geistMono.variable} ${caveatHand.variable}`}
+      className={`${archivo.variable} ${geistSans.variable} ${geistMono.variable}`}
     >
-      <body className="min-h-screen bg-[#07070A] text-[#F5F5F7] font-sans antialiased selection:bg-[#FA2D48]/30 selection:text-white overflow-x-hidden">
+      <body className="min-h-screen bg-paper text-ink font-sans antialiased overflow-x-hidden">
         <AudioPreviewProvider>{children}</AudioPreviewProvider>
       </body>
     </html>

@@ -1,39 +1,14 @@
 import type { Metadata } from "next";
-import { getWrappedReport, saveWrappedReport } from "@/lib/db";
-import { buildWrappedReport } from "@/lib/analytics/engine";
-import { enrichWrappedReport } from "@/lib/enrichment/artwork";
-import {
-  generateDemoSourceBundles,
-  generateFriendDemoSourceBundles,
-} from "@/lib/demo/sampleData";
+import { getWrappedReport } from "@/lib/db";
+import { getDemoReport, isDemoSlug } from "@/lib/demo/demoReport";
 import { WrappedExperience } from "@/components/WrappedExperience";
 import { ClientWrappedFallback } from "@/components/ClientWrappedFallback";
 
 export const dynamic = "force-dynamic";
 
 async function loadReportWithDemoFallback(slug: string) {
-  const found = getWrappedReport(slug);
-  const isDemo = slug === "demo-2026" || slug === "maya-2026";
-  if (found && (!isDemo || (found.report.weeklyRidgeline && found.report.weeklyRidgeline.length > 0))) {
-    return found;
-  }
-
-  if (isDemo) {
-    const isMaya = slug === "maya-2026";
-    const bundles = isMaya
-      ? generateFriendDemoSourceBundles(2026)
-      : generateDemoSourceBundles(2026);
-    const raw = buildWrappedReport(bundles, {
-      displayName: isMaya ? "Maya Lin" : "Alex Mercer",
-      year: 2026,
-    });
-    const enriched = await enrichWrappedReport(raw);
-    enriched.slug = slug;
-    saveWrappedReport(slug, enriched);
-    return { report: enriched, views: 1 };
-  }
-
-  return null;
+  if (isDemoSlug(slug)) return getDemoReport(slug as "demo-2026");
+  return getWrappedReport(slug);
 }
 
 interface PageProps {

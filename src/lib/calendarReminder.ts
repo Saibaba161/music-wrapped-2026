@@ -2,7 +2,11 @@
  * Generates and downloads a lightweight .ics calendar reminder so users waiting
  * 3-7 days for Apple Privacy or Spotify data exports actually return once ready.
  */
-export function downloadExportReminder(platformName: string, daysFromNow = 5): void {
+export function downloadExportReminder(
+  platformName: string,
+  daysFromNow = 5,
+  returnPath = "/start"
+): void {
   if (typeof window === "undefined") return;
 
   const target = new Date(Date.now() + daysFromNow * 86_400_000);
@@ -15,7 +19,7 @@ export function downloadExportReminder(platformName: string, daysFromNow = 5): v
   const start = new Date(target);
   start.setUTCHours(14, 0, 0, 0);
   const end = new Date(start.getTime() + 30 * 60_000);
-  const siteUrl = window.location.origin;
+  const siteUrl = `${window.location.origin}${returnPath}`;
 
   const ics = [
     "BEGIN:VCALENDAR",
@@ -26,8 +30,8 @@ export function downloadExportReminder(platformName: string, daysFromNow = 5): v
     `DTSTAMP:${formatIcsDate(new Date())}`,
     `DTSTART:${formatIcsDate(start)}`,
     `DTEND:${formatIcsDate(end)}`,
-    `SUMMARY:Check ${platformName} email & unlock Music Wrapped 2026`,
-    `DESCRIPTION:Your ${platformName} listening history ZIP should be in your inbox! Drop it at ${siteUrl} to reveal your 2026 Wrapped.`,
+    `SUMMARY:Your ${platformName} data should be ready (Wrapped ’26)`,
+    `DESCRIPTION:Look for the email from ${platformName}\\, download the zip\\, and drop it at ${siteUrl}`,
     `URL:${siteUrl}`,
     "END:VEVENT",
     "END:VCALENDAR",

@@ -1,0 +1,27 @@
+import type { Metadata } from "next";
+import { StartFlow } from "@/components/start/StartFlow";
+import { getAppleConfigStatus } from "@/lib/connectors/appleMusicKit";
+import { isSpotifyOAuthConfigured } from "@/lib/connectors/spotifyOAuth";
+import { appById } from "@/lib/apps";
+import type { ConnectorStatus } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Make your Wrapped ’26",
+};
+
+export default async function StartPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ app?: string }>;
+}) {
+  const { app } = await searchParams;
+  const status: ConnectorStatus = {
+    appleMusicKit: getAppleConfigStatus(),
+    lastfm: { configured: Boolean(process.env.LASTFM_API_KEY) },
+    listenbrainz: { configured: true },
+    spotifyOAuth: { configured: isSpotifyOAuthConfigured() },
+  };
+  return <StartFlow initialApp={appById(app)?.id} status={status} />;
+}

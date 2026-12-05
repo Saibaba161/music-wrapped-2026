@@ -9,8 +9,7 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-import { Pause, Play, Volume2, X } from "lucide-react";
-import { AlbumArtwork } from "./AlbumArtwork";
+import { Pause, Play, X } from "lucide-react";
 
 export interface PreviewTrack {
   title: string;
@@ -24,8 +23,10 @@ interface AudioPreviewContextValue {
   isPlaying: boolean;
   progress: number;
   toggleTrack: (track: PreviewTrack) => void;
+  play: (track: PreviewTrack) => void;
   pause: () => void;
   stop: () => void;
+  setPlayerHidden: (hidden: boolean) => void;
 }
 
 const AudioPreviewContext = createContext<AudioPreviewContextValue>({
@@ -33,8 +34,10 @@ const AudioPreviewContext = createContext<AudioPreviewContextValue>({
   isPlaying: false,
   progress: 0,
   toggleTrack: () => {},
+  play: () => {},
   pause: () => {},
   stop: () => {},
+  setPlayerHidden: () => {},
 });
 
 export function useAudioPreview() {
@@ -46,6 +49,7 @@ export function AudioPreviewProvider({ children }: { children: ReactNode }) {
   const [currentTrack, setCurrentTrack] = useState<PreviewTrack | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [playerHidden, setPlayerHidden] = useState(false);
 
   useEffect(() => {
     const audio = new Audio();
@@ -101,6 +105,18 @@ export function AudioPreviewProvider({ children }: { children: ReactNode }) {
     [currentTrack]
   );
 
+  const play = useCallback((track: PreviewTrack) => {
+    const audio = audioRef.current;
+    if (!audio || !track.previewUrl) return;
+    if (audio.src !== track.previewUrl) {
+      audio.src = track.previewUrl;
+      audio.currentTime = 0;
+      setCurrentTrack(track);
+      setProgress(0);
+    }
+    audio.play().catch(() => {});
+  }, []);
+
   const pause = useCallback(() => {
     audioRef.current?.pause();
   }, []);
@@ -118,55 +134,40 @@ export function AudioPreviewProvider({ children }: { children: ReactNode }) {
 
   return (
     <AudioPreviewContext.Provider
-      value={{ currentTrack, isPlaying, progress, toggleTrack, pause, stop }}
+      value={{ currentTrack, isPlaying, progress, toggleTrack, play, pause, stop, setPlayerHidden }}
     >
       {children}
 
-      {/* Floating Editorial Glass Mini-Player */}
-      {currentTrack && (
-        <div className="fixed bottom-5 right-5 z-50 w-[300px] overflow-hidden rounded-2xl border border-white/15 bg-[#0D0D14]/88 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.85)] backdrop-blur-2xl sm:w-[330px]">
+      {currentTrack && !playerHidden && (
+        <div className="fixed bottom-4 left-1/2 z-50 w-[min(92vw,360px)] -translate-x-1/2 overflow-hidden rounded-full bg-ink p-1.5 pr-3 text-paper shadow-[0_20px_50px_-12px_rgba(13,13,15,0.6)] sm:left-auto sm:right-5 sm:translate-x-0">
           <div className="flex items-center gap-3">
-            <AlbumArtwork
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src={currentTrack.artworkUrl}
-              alt={currentTrack.title}
-              size="sm"
-              rounded="md"
+              alt=""
+              className={`h-10 w-10 shrink-0 rounded-full object-cover ${isPlaying ? "spin-slow" : ""}`}
             />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <Volume2 className="h-3 w-3 shrink-0 text-[#FA2D48]" />
-                <p className="truncate text-xs font-semibold text-white">
-                  {currentTrack.title}
-                </p>
-              </div>
-              <p className="truncate text-[11px] text-white/55">
-                {currentTrack.artist} · 30s Preview
-              </p>
+              <p className="truncate text-[13px] font-semibold">{currentTrack.title}</p>
+              <p className="truncate text-[11px] text-paper/55">{currentTrack.artist} · preview</p>
             </div>
             <button
               onClick={() => toggleTrack(currentTrack)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-black transition hover:bg-white/90"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lime text-ink"
               aria-label={isPlaying ? "Pause preview" : "Play preview"}
             >
-              {isPlaying ? (
-                <Pause className="h-3.5 w-3.5 fill-black" />
-              ) : (
-                <Play className="h-3.5 w-3.5 translate-x-[0.5px] fill-black" />
-              )}
+              {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
             </button>
             <button
               onClick={stop}
-              className="rounded-full p-1 text-white/45 transition hover:bg-white/10 hover:text-white"
-              aria-label="Close preview player"
+              className="rounded-full p-1 text-paper/45 transition hover:text-paper"
+              aria-label="Close player"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#FA2D48] to-[#38BDF8] transition-all duration-150"
-              style={{ width: `${Math.min(100, progress * 100)}%` }}
-            />
+          <div className="absolute inset-x-0 bottom-0 h-[2px] bg-paper/10">
+            <div className="h-full bg-lime transition-[width] duration-150" style={{ width: `${Math.min(100, progress * 100)}%` }} />
           </div>
         </div>
       )}
