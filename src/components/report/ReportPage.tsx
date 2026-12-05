@@ -1,10 +1,11 @@
 "use client";
 
+import { AppIcon } from "@/components/AppIcon";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, Pause, Play, Share } from "lucide-react";
 import type { WrappedReport } from "@/lib/types";
-import { PLATFORM_META } from "@/lib/types";
+import type { MusicPlatform } from "@/lib/types";
 import { Logo, SiteFooter } from "@/components/site/Site";
 import { StoryCard, getCardIds, CARD_LABELS, type CardId } from "@/components/cards/StoryCards";
 import { YearWaveform } from "@/components/YearWaveform";
@@ -78,9 +79,8 @@ function PlayBtn({
   );
 }
 
-function Dot({ platform }: { platform: keyof typeof PLATFORM_META }) {
-  const m = PLATFORM_META[platform];
-  return <span title={m?.name} className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: m?.color }} />;
+function Dot({ platform }: { platform: MusicPlatform }) {
+  return <AppIcon platform={platform} size={16} />;
 }
 
 /* ------------------------------ page ------------------------------ */
@@ -110,8 +110,6 @@ export function ReportPage({
   const peakMonth = report.monthlyEras.reduce((a, b) => (b.minutes > a.minutes ? b : a), report.monthlyEras[0]);
   const cards = getCardIds(report);
 
-  const [friend, setFriend] = useState("");
-  const friendSlug = friend.trim().split("/w/").pop()?.split(/[?#/]/)[0] ?? "";
 
   return (
     <div className="min-h-screen">
@@ -490,52 +488,6 @@ export function ReportPage({
           ))}
         </div>
       </Section>
-
-      {/* Compare */}
-      {report.slug && (
-        <section className="bg-ink text-paper">
-          <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:items-end">
-            <div>
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-paper/50">Compare</p>
-              <h2 className="display mt-3 text-[52px] sm:text-[80px]">
-                How well does your taste <span className="text-lime">match a friend’s?</span>
-              </h2>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (friendSlug) window.location.href = `/compare/${report.slug}/${friendSlug}`;
-              }}
-            >
-              <label htmlFor="friend" className="text-[15px] text-paper/70">
-                Paste their Wrapped link
-              </label>
-              <div className="mt-3 flex gap-2">
-                <input
-                  id="friend"
-                  value={friend}
-                  onChange={(e) => setFriend(e.target.value)}
-                  placeholder="wrapped…/w/abc123"
-                  className="min-w-0 flex-1 rounded-full border border-paper/20 bg-transparent px-5 py-4 text-[16px] outline-none placeholder:text-paper/30 focus:border-lime"
-                />
-                <button
-                  type="submit"
-                  disabled={!friendSlug}
-                  className="rounded-full bg-lime px-6 py-4 text-[15px] font-semibold text-ink disabled:opacity-40"
-                >
-                  Compare
-                </button>
-              </div>
-              <Link
-                href={`/compare/${report.slug}/maya-2026`}
-                className="mt-4 inline-flex items-center gap-1.5 text-[14px] text-paper/60 underline-offset-4 hover:text-paper hover:underline"
-              >
-                Or try it with Maya’s sample <ArrowRight className="h-4 w-4" />
-              </Link>
-            </form>
-          </div>
-        </section>
-      )}
 
       {isSample && (
         <section className="bg-lime">

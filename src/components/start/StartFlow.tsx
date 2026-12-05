@@ -1,5 +1,6 @@
 "use client";
 
+import { AppIcon } from "@/components/AppIcon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -276,7 +277,8 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
 /* ------------------------------ Pieces ------------------------------ */
 
 function AppDot({ id, size = 10 }: { id: AppId; size?: number }) {
-  return <span className="shrink-0 rounded-full" style={{ width: size, height: size, background: appById(id)?.color }} />;
+  // Real app icons read better a bit larger than the old dots
+  return <AppIcon app={id} size={Math.round(size * 1.9)} />;
 }
 
 function BundleSummary({ bundle }: { bundle: SourceBundle }) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { AppIcon, AppIconStack } from "@/components/AppIcon";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -219,7 +220,11 @@ function HowSection() {
               className="group grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 border-b border-line py-6 transition hover:bg-paper-2 sm:grid-cols-[280px_1fr_160px_40px] sm:px-3"
             >
               <div className="flex items-center gap-3">
-                <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: app.color }} />
+                {app.id === "other" ? (
+                  <AppIconStack platforms={["tidal", "deezer", "soundcloud"]} size={30} />
+                ) : (
+                  <AppIcon app={app.id} size={30} />
+                )}
                 <span className="display-normal text-[24px] sm:text-[28px]">{app.name}</span>
               </div>
               <div className="order-3 col-span-2 text-[15px] leading-relaxed text-ink/70 sm:order-none sm:col-span-1">
@@ -363,7 +368,7 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-ink/60">
             {APPS.slice(0, 4).map((a) => (
               <span key={a.id} className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full" style={{ background: a.color }} />
+                <AppIcon app={a.id} size={18} />
                 {a.name}
               </span>
             ))}
@@ -389,7 +394,7 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
                   href={`/start?app=${a.id}`}
                   className="group relative flex min-h-[104px] flex-col justify-between rounded-[16px] border border-line bg-white/60 p-4 transition hover:-translate-y-0.5 hover:border-ink hover:bg-white"
                 >
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: a.color }} />
+                  <AppIcon app={a.id} size={36} />
                   <span>
                     <span className="block text-[15px] font-semibold leading-tight">{a.name}</span>
                     <span className="mt-1 block text-[12px] text-ink/55">{a.fastest}</span>

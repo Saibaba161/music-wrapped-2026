@@ -211,7 +211,7 @@ export function ShareSheet({
                         {copied ? "Copied" : "Copy"}
                       </button>
                     </div>
-                    <p className="mt-2 text-[12px] text-ink/50">Anyone with this link can see your Wrapped. Friends can compare theirs with yours.</p>
+                    <p className="mt-2 text-[12px] text-ink/50">Anyone with this link can see your Wrapped.</p>
                   </div>
                 )}
 

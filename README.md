@@ -7,7 +7,6 @@ One Wrapped for **Apple Music, YouTube Music, Spotify, Last.fm/ListenBrainz** an
 - **`/` Landing.** Hero with an app picker and a live deck of sample cards, the 11-card gallery, the year waveform (one bar per day, scrub or press play), how long each export takes, privacy, FAQ.
 - **`/start` Guided flow.** 1) pick your apps 2) exact steps per app, with method choices (e.g. Apple: Mac library in 10 s vs. full history from Apple), deep links, calendar reminders for slow exports, and a drop zone that reads files in the browser (nested zips included) 3) name + reveal.
 - **`/w/[slug]` Your Wrapped.** Full-screen story player (auto-advance, tap/hold/swipe, sound that follows each card) over an editorial stats page. Every card exports as a 1080×1920 PNG; share sheet uses native share on phones.
-- **`/compare/[a]/[b]`** Taste match between two Wrappeds.
 
 ## Code map
 
@@ -24,7 +23,7 @@ cp .env.example .env.local
 pnpm dev
 ```
 
-Sample Wrapped: `/w/demo-2026`. Sample compare: `/compare/demo-2026/maya-2026`.
+Sample Wrapped: `/w/demo-2026`.
 
 ## Optional keys
 

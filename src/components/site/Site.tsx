@@ -56,9 +56,6 @@ export function SiteFooter() {
           <Link href="/w/demo-2026" className="hover:text-ink">
             Example Wrapped
           </Link>
-          <Link href="/compare/demo-2026/maya-2026" className="hover:text-ink">
-            Compare with a friend
-          </Link>
           <Link href="/start" className="hover:text-ink">
             Make yours
           </Link>

@@ -1,5 +1,6 @@
 "use client";
 
+import { AppIcon } from "@/components/AppIcon";
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import type { WrappedReport } from "@/lib/types";
 import {
@@ -238,7 +239,7 @@ function CoverCard({ report }: { report: WrappedReport }) {
         ))}
       </div>
 
-      <div className="absolute inset-x-0" style={{ bottom: cq(17), padding: `0 ${cq(7)}` }}>
+      <div className="absolute inset-x-0" style={{ bottom: cq(7), padding: `0 ${cq(7)}` }}>
         <div className="display" style={{ fontSize: cq(17) }}>
           {owner}
           <br />
@@ -248,26 +249,23 @@ function CoverCard({ report }: { report: WrappedReport }) {
             all of it.
           </span>
         </div>
-      </div>
-      <div
-        className="absolute inset-x-0 flex flex-wrap"
-        style={{ bottom: cq(7), padding: `0 ${cq(7)}`, gap: cq(1.6) }}
-      >
-        {report.platforms.map((p) => (
-          <span
-            key={p.platform}
-            className="inline-flex items-center rounded-full font-medium"
-            style={{
-              border: "1px solid rgba(245,243,238,.25)",
-              padding: `${cq(0.9)} ${cq(2.6)}`,
-              fontSize: cq(3),
-              gap: cq(1.4),
-            }}
-          >
-            <span className="rounded-full" style={{ width: cq(1.6), height: cq(1.6), background: p.color }} />
-            {p.name}
-          </span>
-        ))}
+        <div className="flex flex-wrap" style={{ marginTop: cq(5), gap: cq(1.6) }}>
+          {report.platforms.map((p) => (
+            <span
+              key={p.platform}
+              className="inline-flex items-center rounded-full font-medium"
+              style={{
+                border: "1px solid rgba(245,243,238,.25)",
+                padding: `${cq(0.9)} ${cq(2.4)} ${cq(0.9)} ${cq(1)}`,
+                fontSize: cq(3),
+                gap: cq(1.4),
+              }}
+            >
+              <AppIcon platform={p.platform} size={cq(4.2)} />
+              {p.name}
+            </span>
+          ))}
+        </div>
       </div>
     </Frame>
   );
@@ -789,7 +787,7 @@ function SummaryCard({ report }: { report: WrappedReport }) {
         <div className="flex flex-wrap" style={{ gap: cq(1.6), marginTop: cq(4) }}>
           {report.platforms.map((p) => (
             <span key={p.platform} className="inline-flex items-center" style={{ gap: cq(1.2), fontSize: cq(3), opacity: 0.8 }}>
-              <span className="rounded-full" style={{ width: cq(1.6), height: cq(1.6), background: p.color }} />
+              <AppIcon platform={p.platform} size={cq(4)} />
               {p.name} {Math.round(p.share)}%
             </span>
           ))}

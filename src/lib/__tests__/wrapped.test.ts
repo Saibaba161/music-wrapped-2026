@@ -15,11 +15,9 @@ import { parseSpotifyHistoryJson } from "../parsers/spotify";
 import { parseGenericCsv } from "../parsers/genericCsv";
 import { parseUploadedFiles } from "../parsers";
 import { buildWrappedReport } from "../analytics/engine";
-import { compareWrappedReports } from "../analytics/compare";
 import { extractPaletteFromBuffer } from "../enrichment/colors";
 import {
   generateDemoSourceBundles,
-  generateFriendDemoSourceBundles,
 } from "../demo/sampleData";
 import { generateAppleDeveloperToken } from "../connectors/appleMusicKit";
 import { saveWrappedReport, getWrappedReport, getDb } from "../db";
@@ -375,24 +373,5 @@ describe("Unified analytics engine, Apple JWT & SQLite persistence", () => {
     expect(palette).not.toBeNull();
     expect(palette?.primary).toMatch(/^#[0-9a-f]{6}$/i);
     expect(palette?.glow).toContain("rgba(");
-  });
-
-  it("computes Music Compatibility / Blend 2026 between two profiles", () => {
-    const reportA = buildWrappedReport(generateDemoSourceBundles(2026), {
-      displayName: "Alex Mercer",
-      year: 2026,
-    });
-    const reportB = buildWrappedReport(generateFriendDemoSourceBundles(2026), {
-      displayName: "Maya Lin",
-      year: 2026,
-    });
-
-    const blend = compareWrappedReports(reportA, reportB);
-    expect(blend.score).toBeGreaterThanOrEqual(40);
-    expect(blend.score).toBeLessThanOrEqual(99);
-    expect(blend.sharedArtists.length).toBeGreaterThanOrEqual(3);
-    expect(blend.sharedTracks.length).toBeGreaterThanOrEqual(2);
-    expect(blend.recommendAtoB.length).toBeGreaterThan(0);
-    expect(blend.recommendBtoA.length).toBeGreaterThan(0);
   });
 });
