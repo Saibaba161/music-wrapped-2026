@@ -53,8 +53,10 @@ export function parseYouTubeTakeoutJson(
     let track = cleanYouTubeTitle(item.title);
     let artist = cleanYouTubeArtist(subtitleRaw);
 
-    // Many YouTube music videos use "Artist - Song Title" format in title
-    if ((!artist || artist.toLowerCase() === "unknown") && track.includes(" - ")) {
+    // Many YouTube music videos use "Artist - Song Title" format in title. VEVO channel names run
+    // the words together ("TheWeekndVEVO"), so the title's spelling of the artist wins there.
+    const vevo = /vevo$/i.test(subtitleRaw);
+    if ((!artist || artist.toLowerCase() === "unknown" || vevo) && track.includes(" - ")) {
       const idx = track.indexOf(" - ");
       artist = normalizeText(track.slice(0, idx));
       track = normalizeText(track.slice(idx + 3));
@@ -110,6 +112,38 @@ export function parseYouTubeTakeoutJson(
   };
 }
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+// Takeout writes local times with a zone abbreviation, which JavaScript's Date can't read ("IST")
+const ZONE_MINUTES: Record<string, number> = {
+  UTC: 0, GMT: 0, IST: 330, PKT: 300, NPT: 345, BST: 60, CET: 60, CEST: 120, EET: 120, EEST: 180, MSK: 180,
+  GST: 240, WIB: 420, ICT: 420, SGT: 480, HKT: 480, PHT: 480, AWST: 480, JST: 540, KST: 540, AEST: 600,
+  AEDT: 660, NZST: 720, NZDT: 780, EST: -300, EDT: -240, CST: -360, CDT: -300, MST: -420, MDT: -360,
+  PST: -480, PDT: -420, AKST: -540, AKDT: -480, HST: -600, BRT: -180, ART: -180,
+};
+
+/** Reads Takeout's "Mar 1, 2026, 7:52:11 PM IST" or "1 Mar 2026, 19:52:11 IST" as an exact moment. */
+export function parseTakeoutDate(text: string): Date | null {
+  const s = text.replace(/[\u202f\u00a0]/g, " ");
+  const us = s.match(/([A-Z][a-z]{2})\s+(\d{1,2}),\s+(\d{4}),\s+(\d{1,2}):(\d{2}):(\d{2})\s*(AM|PM)?\s*([A-Z]{2,5})?/);
+  const uk = s.match(/(\d{1,2})\s+([A-Z][a-z]{2,3})\s+(\d{4}),\s+(\d{1,2}):(\d{2}):(\d{2})\s*([A-Z]{2,5})?/);
+  let y: number, mo: number, d: number, h: number, mi: number, se: number, zone: string | undefined;
+  if (us) {
+    [y, mo, d] = [Number(us[3]), MONTHS.indexOf(us[1].toLowerCase()), Number(us[2])];
+    [h, mi, se] = [Number(us[4]) % 12, Number(us[5]), Number(us[6])];
+    if (us[7] === "PM") h += 12;
+    if (!us[7]) h = Number(us[4]);
+    zone = us[8];
+  } else if (uk) {
+    [y, mo, d] = [Number(uk[3]), MONTHS.indexOf(uk[2].slice(0, 3).toLowerCase()), Number(uk[1])];
+    [h, mi, se] = [Number(uk[4]), Number(uk[5]), Number(uk[6])];
+    zone = uk[7];
+  } else return null;
+  if (mo < 0) return null;
+  const offset = zone ? ZONE_MINUTES[zone] ?? 0 : 0;
+  const ms = Date.UTC(y, mo, d, h, mi, se) - offset * 60_000;
+  return Number.isNaN(ms) ? null : new Date(ms);
+}
+
 function decodeHtmlEntities(str: string): string {
   return str
     .replace(/&amp;/g, "&")
@@ -141,16 +175,17 @@ export function parseYouTubeTakeoutHtml(
       /\s-\sTopic</i.test(block);
     if (!isYTMusic) continue;
 
-    // Extract anchors inside content-cell
-    const links = Array.from(
-      block.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([^<]+)<\/a>/gi)
-    );
-    if (links.length === 0) continue;
+    // The song links to a video; the artist links to a channel. Google's own "here" links are neither.
+    const links = Array.from(block.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([^<]+)<\/a>/gi));
+    const songLink = links.find((l) => /watch\?v=/i.test(l[1]));
+    if (!songLink) continue;
+    const songText = decodeHtmlEntities(songLink[2]);
+    // Removed videos show their bare URL instead of a title
+    if (/^https?:\/\//i.test(songText.trim())) continue;
+    const channelLink = links.find((l) => /\/channel\/|youtube\.com\/(@|c\/|user\/)/i.test(l[1]));
 
-    let track = cleanYouTubeTitle(decodeHtmlEntities(links[0][2]));
-    let artist = links[1]
-      ? cleanYouTubeArtist(decodeHtmlEntities(links[1][2]))
-      : "";
+    let track = cleanYouTubeTitle(songText);
+    let artist = channelLink ? cleanYouTubeArtist(decodeHtmlEntities(channelLink[2])) : "";
 
     if ((!artist || artist.toLowerCase() === "unknown") && track.includes(" - ")) {
       const idx = track.indexOf(" - ");
@@ -165,10 +200,7 @@ export function parseYouTubeTakeoutHtml(
         .replace(/<br\s*\/?>/gi, "\n")
         .replace(/<[^>]+>/g, " ")
     );
-    const dateMatch = stripped.match(
-      /([A-Z][a-z]{2}\s+\d{1,2},\s+\d{4},\s+\d{1,2}:\d{2}:\d{2}\s*(?:AM|PM)?(?:\s+[A-Z]{2,5})?|\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4},\s+\d{2}:\d{2}:\d{2})/
-    );
-    const date = dateMatch ? parseDateSafe(dateMatch[1]) : null;
+    const date = parseTakeoutDate(stripped);
 
     const event: PlayEvent = {
       platform: "youtube_music",

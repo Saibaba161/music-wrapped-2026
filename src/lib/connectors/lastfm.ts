@@ -45,7 +45,7 @@ export async function fetchLastFmBundle(
       error?: number;
       message?: string;
       recenttracks?: {
-        track?: LastFmTrack[];
+        track?: LastFmTrack[] | LastFmTrack;
         "@attr"?: { totalPages?: string };
       };
     };
@@ -54,7 +54,9 @@ export async function fetchLastFmBundle(
       throw new Error(json.message || `Last.fm error ${json.error}`);
     }
 
-    const tracks = json.recenttracks?.track ?? [];
+    // Last.fm sends a lone scrobble as an object rather than a list
+    const raw = json.recenttracks?.track ?? [];
+    const tracks: LastFmTrack[] = Array.isArray(raw) ? raw : [raw];
     if (tracks.length === 0) break;
 
     for (const t of tracks) {

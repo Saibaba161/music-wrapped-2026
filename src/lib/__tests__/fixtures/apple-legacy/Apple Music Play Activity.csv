@@ -1,0 +1,6 @@
+"Apple Id Number","Artist Name","Content Name","Content Specific Type","End Reason Type","Event End Timestamp","Event Start Timestamp","Genre","Media Duration In Milliseconds","Media Type","Play Duration Milliseconds","Song Name","Album Name","UTC Offset In Seconds"
+"1234567890","Anirudh Ravichander","Vaathi Coming","Song","NATURAL_END_OF_TRACK","2026-01-10T08:00:00.000Z","2026-01-10T08:00:00.000Z","Tamil","228000","AUDIO","228000","Vaathi Coming","Master","19800"
+"1234567890","Anirudh Ravichander","Vaathi Coming","Song","NATURAL_END_OF_TRACK","2026-01-11T08:00:00.000Z","2026-01-11T08:00:00.000Z","Tamil","228000","AUDIO","-1","Vaathi Coming","Master","19800"
+"1234567890","Ilaiyaraaja","Ilaya Nila","Song","","2026-01-12T08:00:00.000Z","2026-01-12T08:00:00.000Z","Tamil","280000","AUDIO","-1","Ilaya Nila","Payanangal Mudivathillai","19800"
+"1234567890","Anirudh Ravichander","Vaathi Coming (Video)","Song","NATURAL_END_OF_TRACK","2026-01-13T08:00:00.000Z","2026-01-13T08:00:00.000Z","Tamil","228000","VIDEO","228000","Vaathi Coming (Video)","Master","19800"
+"1234567890","A.R. Rahman","Kun Faya Kun","Song","NATURAL_END_OF_TRACK","2026-02-01T18:30:00.000Z","2026-02-01T18:30:00.000Z","Bollywood","473000","AUDIO","473000","Kun Faya Kun","Rockstar","19800"

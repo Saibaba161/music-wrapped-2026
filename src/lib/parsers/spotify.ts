@@ -45,12 +45,11 @@ export function parseSpotifyHistoryJson(
     if (!track || !artist) continue;
 
     const msPlayed = Number(row.ms_played ?? row.msPlayed ?? 0);
-    const skipped =
-      row.skipped === true ||
-      row.reason_end === "fwdbtn" ||
-      (msPlayed > 0 && msPlayed < 20_000);
+    const explicitSkip = row.skipped === true || row.reason_end === "fwdbtn";
+    const skipped = explicitSkip || (msPlayed > 0 && msPlayed < 20_000);
 
-    if (msPlayed < 3_000 && !skipped) continue;
+    // Accidental blips under 3 seconds aren't listens, or skips, unless you pressed skip
+    if (msPlayed < 3_000 && !explicitSkip) continue;
 
     const date = parseDateSafe(row.ts ?? row.endTime);
 

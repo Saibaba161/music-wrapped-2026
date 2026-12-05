@@ -1,0 +1,35 @@
+{
+  "recenttracks": {
+    "track": {
+      "artist": {
+        "mbid": "",
+        "#text": "Sid Sriram"
+      },
+      "streamable": "0",
+      "image": [
+        {
+          "size": "small",
+          "#text": "https://lastfm.freetls.fastly.net/i/u/34s/x.jpg"
+        }
+      ],
+      "mbid": "",
+      "album": {
+        "mbid": "",
+        "#text": ""
+      },
+      "name": "Samajavaragamana",
+      "url": "https://www.last.fm/music/Sid%20Sriram/_/Samajavaragamana",
+      "date": {
+        "uts": "1775102400",
+        "#text": "02 Apr 2026, 04:00"
+      }
+    },
+    "@attr": {
+      "user": "someone",
+      "totalPages": "1",
+      "page": "1",
+      "perPage": "200",
+      "total": "1"
+    }
+  }
+}

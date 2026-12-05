@@ -1,0 +1,75 @@
+{
+  "payload": {
+    "count": 4,
+    "latest_listen_ts": 1781092800,
+    "listens": [
+      {
+        "inserted_at": 1773512585,
+        "listened_at": 1773512580,
+        "recording_msid": "0f1e2d3c-0000-4000-8000-000000000000",
+        "track_metadata": {
+          "additional_info": {
+            "duration_ms": 211000,
+            "submission_client": "Pano Scrobbler",
+            "music_service": "music.youtube.com"
+          },
+          "artist_name": "Anirudh Ravichander",
+          "release_name": "Leo (Original Motion Picture Soundtrack)",
+          "track_name": "Badass",
+          "mbid_mapping": {
+            "artist_mbids": [
+              "5e0a6b3e-0000-4000-8000-000000000001"
+            ],
+            "recording_mbid": "9a8b7c6d-0000-4000-8000-000000000001"
+          }
+        },
+        "user_name": "someone"
+      },
+      {
+        "inserted_at": 1775102405,
+        "listened_at": 1775102400,
+        "recording_msid": "0f1e2d3c-0000-4000-8000-000000000001",
+        "track_metadata": {
+          "additional_info": {
+            "submission_client": "Pano Scrobbler",
+            "music_service": "music.youtube.com"
+          },
+          "artist_name": "Sid Sriram",
+          "track_name": "Samajavaragamana"
+        },
+        "user_name": "someone"
+      },
+      {
+        "inserted_at": 1777654805,
+        "listened_at": 1777654800,
+        "recording_msid": "0f1e2d3c-0000-4000-8000-000000000002",
+        "track_metadata": {
+          "additional_info": {
+            "submission_client": "Pano Scrobbler",
+            "music_service": "music.youtube.com"
+          },
+          "artist_name": "Pritam, Arijit Singh",
+          "release_name": "Brahmastra",
+          "track_name": "Kesariya (From \"Brahmastra\")"
+        },
+        "user_name": "someone"
+      },
+      {
+        "inserted_at": 1781092805,
+        "listened_at": 1781092800,
+        "recording_msid": "0f1e2d3c-0000-4000-8000-000000000003",
+        "track_metadata": {
+          "additional_info": {
+            "submission_client": "Pano Scrobbler",
+            "music_service": "music.youtube.com"
+          },
+          "artist_name": "Thaman S",
+          "release_name": "Guntur Kaaram",
+          "track_name": "Kurchi Madathapetti, Mass Version"
+        },
+        "user_name": "someone"
+      }
+    ],
+    "user_id": "someone"
+  }
+}

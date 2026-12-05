@@ -1,0 +1,53 @@
+[
+  {
+    "Content Type": "Song",
+    "Track Identifier": 1695066015,
+    "Title": "Hukum - Thalaivar Alappara (From \"Jailer\")",
+    "Sort Name": "Hukum - Thalaivar Alappara (From \"Jailer\")",
+    "Artist": "Anirudh Ravichander",
+    "Sort Artist": "Anirudh Ravichander",
+    "Is Part of Compilation": false,
+    "Album": "Jailer (Original Motion Picture Soundtrack)",
+    "Album Artist": "Anirudh Ravichander",
+    "Genre": "Indian Pop",
+    "Track Year": 2024,
+    "Track Duration": 214000,
+    "Date Added To Library": "2025-11-02T10:00:00Z",
+    "Last Played Date": "2026-06-01T12:00:00Z",
+    "Track Play Count": 3
+  },
+  {
+    "Content Type": "Song",
+    "Track Identifier": 1630123456,
+    "Title": "Kesariya (From \"Brahmastra\")",
+    "Sort Name": "Kesariya (From \"Brahmastra\")",
+    "Artist": "Arijit Singh",
+    "Sort Artist": "Arijit Singh",
+    "Is Part of Compilation": false,
+    "Album": "Kesariya (From \"Brahmastra\") - Single",
+    "Album Artist": "Arijit Singh",
+    "Genre": "Indian Pop",
+    "Track Year": 2024,
+    "Track Duration": 268000,
+    "Date Added To Library": "2025-11-02T10:00:00Z",
+    "Last Played Date": "2026-06-01T12:00:00Z",
+    "Track Play Count": 3
+  },
+  {
+    "Content Type": "Song",
+    "Track Identifier": 1766123456,
+    "Title": "Chuttamalle",
+    "Sort Name": "Chuttamalle",
+    "Artist": "Shilpa Rao",
+    "Sort Artist": "Shilpa Rao",
+    "Is Part of Compilation": false,
+    "Album": "Devara Part 1 (Original Motion Picture Soundtrack)",
+    "Album Artist": "Shilpa Rao",
+    "Genre": "Indian Pop",
+    "Track Year": 2024,
+    "Track Duration": 219000,
+    "Date Added To Library": "2025-11-02T10:00:00Z",
+    "Last Played Date": "2026-06-01T12:00:00Z",
+    "Track Play Count": 3
+  }
+]

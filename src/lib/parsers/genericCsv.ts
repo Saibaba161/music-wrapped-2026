@@ -37,10 +37,20 @@ export function parseGenericCsv(
   targetYear = 2026,
   fileName = "music-history.csv"
 ): SourceBundle {
-  const parsed = Papa.parse<Record<string, string>>(csvText, {
+  let parsed = Papa.parse<Record<string, string>>(csvText, {
     header: true,
     skipEmptyLines: true,
   });
+
+  // The other popular Last.fm export (benjaminbenben.com/lastfm-to-csv) has no header row:
+  // artist, album, track, "31 Jan 2026 12:34" in UTC
+  const firstRow = (parsed.meta.fields ?? []).map((f) => f.toLowerCase().trim());
+  const KNOWN = ["track", "track_name", "track name", "song", "song name", "title", "name", "artist", "artist name", "artist_name"];
+  const headerless =
+    firstRow.length === 4 && !firstRow.some((f) => KNOWN.includes(f)) && /\d{1,2} [a-z]{3} \d{4},? \d{1,2}:\d{2}/i.test(firstRow[3] ?? "");
+  if (headerless) {
+    parsed = Papa.parse<Record<string, string>>(`artist,album,track,date\n${csvText}`, { header: true, skipEmptyLines: true });
+  }
 
   const allEvents: PlayEvent[] = [];
   const yearEvents: PlayEvent[] = [];
@@ -48,7 +58,8 @@ export function parseGenericCsv(
 
   // Last.fm scrobble exports (lastfm.ghan.nl/export) are named after the username, so spot them by header.
   const header = (parsed.meta.fields ?? []).map((f) => f.toLowerCase().trim());
-  const isLastfmExport = header.includes("uts") && header.includes("artist_mbid") && header.includes("track_mbid");
+  const isLastfmExport =
+    headerless || (header.includes("uts") && header.includes("artist_mbid") && header.includes("track_mbid"));
   let detectedPlatform: MusicPlatform = isLastfmExport ? "lastfm" : detectPlatformName("", fileName);
 
   for (const row of parsed.data) {
@@ -97,7 +108,12 @@ export function parseGenericCsv(
       "uts",
       "listened_at",
     ]);
-    const numericTs = /^\d{9,13}$/.test(rawDate) ? Number(rawDate) : rawDate;
+    // Last.fm writes "31 Jan 2026 12:34" in UTC with no zone, which Date would read as local time
+    const numericTs = /^\d{9,13}$/.test(rawDate)
+      ? Number(rawDate)
+      : /^\d{1,2} [A-Za-z]{3} \d{4},? \d{1,2}:\d{2}$/.test(rawDate.trim())
+        ? `${rawDate.replace(",", "")} UTC`
+        : rawDate;
     const date = parseDateSafe(numericTs);
 
     const msRaw = Number(
