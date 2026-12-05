@@ -23,6 +23,7 @@ import { saveReportLocally } from "@/lib/shareCodec";
 import { downloadExportReminder } from "@/lib/calendarReminder";
 import { APPS, appById, type AppId } from "@/lib/apps";
 import { isTouchDevice, type Device } from "@/lib/device";
+import { InAppSignInSheet, useInAppBrowser } from "@/components/InAppNotice";
 import { Logo } from "@/components/site/Site";
 import { fmt, shortDate } from "@/lib/format";
 
@@ -559,6 +560,9 @@ export function StartFlow({
     if (serverDevice === "mac" && navigator.maxTouchPoints > 1) setDevice("ios");
   }, [serverDevice]);
   const touch = isTouchDevice(device);
+  const inApp = useInAppBrowser();
+  const [inAppAsk, setInAppAsk] = useState(false);
+  const [triedAnyway, setTriedAnyway] = useState(false);
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -654,7 +658,12 @@ export function StartFlow({
     }, 1100);
   };
 
-  const handleAppleSignIn = async () => {
+  const handleAppleSignIn = async (anyway = false) => {
+    // Instagram, Facebook and the like block Apple's sign-in window, so point people to a real browser first
+    if (inApp && !anyway && !triedAnyway) {
+      setInAppAsk(true);
+      return;
+    }
     setError(null);
     setBusy("apple");
     try {
@@ -742,6 +751,17 @@ export function StartFlow({
   return (
     <div className="min-h-screen">
       {busy === "build" && <Building bundles={bundles} plays={totalPlays} />}
+      {inAppAsk && inApp && (
+        <InAppSignInSheet
+          inApp={inApp}
+          onClose={() => setInAppAsk(false)}
+          onTryAnyway={() => {
+            setInAppAsk(false);
+            setTriedAnyway(true);
+            handleAppleSignIn(true);
+          }}
+        />
+      )}
 
       <header className="sticky top-0 z-40 border-b border-line bg-paper/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6">
@@ -1082,7 +1102,7 @@ export function StartFlow({
                       <p className="mt-1 text-[14px] text-paper/60">Your Replay top songs, artists and albums are in.</p>
                       <button
                         type="button"
-                        onClick={handleAppleSignIn}
+                        onClick={() => handleAppleSignIn()}
                         disabled={busy === "apple"}
                         className="mt-4 inline-flex items-center gap-2 text-[13px] text-paper/50 underline-offset-4 hover:text-paper hover:underline"
                       >
@@ -1096,7 +1116,7 @@ export function StartFlow({
                     <div className="py-6 text-center">
                       <button
                         type="button"
-                        onClick={handleAppleSignIn}
+                        onClick={() => handleAppleSignIn()}
                         disabled={busy === "apple"}
                         className="inline-flex items-center gap-2 rounded-full bg-paper px-6 py-3.5 text-[16px] font-semibold text-ink transition hover:bg-lime disabled:opacity-50"
                       >
@@ -1206,7 +1226,7 @@ export function StartFlow({
                 ) : method.kind === "signin" ? (
                   <button
                     type="button"
-                    onClick={handleAppleSignIn}
+                    onClick={() => handleAppleSignIn()}
                     disabled={busy === "apple"}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper disabled:opacity-60"
                   >

@@ -55,7 +55,7 @@ export async function POST(req: Request) {
           ? "maya-2026"
           : "demo-2026"
         : nanoid(8).toLowerCase();
-      saveWrappedReport(slug, enrichedReport);
+      await saveWrappedReport(slug, enrichedReport);
       enrichedReport.slug = slug;
     }
 

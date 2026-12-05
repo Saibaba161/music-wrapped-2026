@@ -8,7 +8,7 @@ export const contentType = "image/png";
 
 export default async function OpenGraphImage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const found = isDemoSlug(slug) ? await getDemoReport(slug as "demo-2026") : getWrappedReport(slug);
+  const found = isDemoSlug(slug) ? await getDemoReport(slug as "demo-2026") : await getWrappedReport(slug);
   const r = found?.report;
 
   const name = r?.displayName && !/^your\b/i.test(r.displayName) ? `${r.displayName.split(/\s+/)[0]}’s` : "My";

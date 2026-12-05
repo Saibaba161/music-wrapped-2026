@@ -11,6 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@upstash/redis": "^1.41.1",
     "fast-xml-parser": "^5.0.0",
     "framer-motion": "^12.0.0",
     "html-to-image": "1.11.13",

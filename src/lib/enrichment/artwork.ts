@@ -123,7 +123,7 @@ async function lookupTrackMetadata(
   track: string
 ): Promise<ArtworkCacheEntry> {
   const cacheKey = `track3::${artist.toLowerCase().trim()}::${track.toLowerCase().trim()}`;
-  const cached = getCachedArtwork(cacheKey);
+  const cached = await getCachedArtwork(cacheKey);
   // Refresh cache if older record lacked previewUrl
   if (cached && cached.previewUrl) return cached;
 
@@ -144,7 +144,7 @@ async function lookupTrackMetadata(
       genre: fromCatalog.primaryGenreName ?? null,
       accentColor: entry.accentColor,
     };
-    setCachedArtwork(cacheKey, entry);
+    await setCachedArtwork(cacheKey, entry);
     return entry;
   }
 
@@ -171,7 +171,7 @@ async function lookupTrackMetadata(
     }
   }
 
-  setCachedArtwork(cacheKey, entry);
+  await setCachedArtwork(cacheKey, entry);
   return entry;
 }
 
@@ -180,7 +180,7 @@ async function lookupAlbumMetadata(
   album: string
 ): Promise<ArtworkCacheEntry> {
   const cacheKey = `album3::${artist.toLowerCase().trim()}::${album.toLowerCase().trim()}`;
-  const cached = getCachedArtwork(cacheKey);
+  const cached = await getCachedArtwork(cacheKey);
   if (cached && cached.artworkUrl) return cached;
 
   let entry: ArtworkCacheEntry = cached ?? {
@@ -194,7 +194,7 @@ async function lookupAlbumMetadata(
   const fromCatalog = await catalogBest("albums", artist, album);
   if (fromCatalog?.artworkUrl100) {
     entry = { ...entry, artworkUrl: fromCatalog.artworkUrl100, genre: fromCatalog.primaryGenreName ?? entry.genre };
-    setCachedArtwork(cacheKey, entry);
+    await setCachedArtwork(cacheKey, entry);
     return entry;
   }
 
@@ -221,13 +221,13 @@ async function lookupAlbumMetadata(
     }
   }
 
-  setCachedArtwork(cacheKey, entry);
+  await setCachedArtwork(cacheKey, entry);
   return entry;
 }
 
 async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> {
   const cacheKey = `artist3::${artist.toLowerCase().trim()}`;
-  const cached = getCachedArtwork(cacheKey);
+  const cached = await getCachedArtwork(cacheKey);
   if (cached && cached.artworkUrl && cached.previewUrl) return cached;
 
   let entry: ArtworkCacheEntry = cached ?? {
@@ -246,7 +246,7 @@ async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> 
       entry.genre = entry.genre ?? song.primaryGenreName ?? null;
     }
     if (entry.artworkUrl && entry.previewUrl) {
-      setCachedArtwork(cacheKey, entry);
+      await setCachedArtwork(cacheKey, entry);
       return entry;
     }
   }
@@ -309,7 +309,7 @@ async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> 
     }
   }
 
-  setCachedArtwork(cacheKey, entry);
+  await setCachedArtwork(cacheKey, entry);
   return entry;
 }
 

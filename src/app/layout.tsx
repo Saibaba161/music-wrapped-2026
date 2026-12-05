@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Geist, Geist_Mono } from "next/font/google";
 import { AudioPreviewProvider } from "@/components/AudioPreviewContext";
+import { InAppNotice } from "@/components/InAppNotice";
 import "./globals.css";
 
 const archivo = Archivo({
@@ -50,6 +51,7 @@ export default function RootLayout({
       className={`${archivo.variable} ${geistSans.variable} ${geistMono.variable}`}
     >
       <body className="min-h-screen bg-paper text-ink font-sans antialiased overflow-x-hidden">
+        <InAppNotice />
         <AudioPreviewProvider>{children}</AudioPreviewProvider>
       </body>
     </html>

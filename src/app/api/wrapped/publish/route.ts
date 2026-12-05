@@ -21,7 +21,7 @@ export async function POST(req: Request) {
       .slice(0, 32);
 
     const slug = cleanCustom && cleanCustom.length >= 3 ? cleanCustom : nanoid(8).toLowerCase();
-    saveWrappedReport(slug, { ...body.report, slug });
+    await saveWrappedReport(slug, { ...body.report, slug });
 
     return NextResponse.json({
       slug,

@@ -16,7 +16,7 @@ export function isDemoSlug(slug: string): boolean {
 export async function getDemoReport(
   slug: (typeof DEMO_SLUGS)[number]
 ): Promise<{ report: WrappedReport; views: number }> {
-  const existing = getWrappedReport(slug);
+  const existing = await getWrappedReport(slug, { countView: true });
   if (existing && existing.report.demoVersion === DEMO_VERSION) return existing;
 
   const isMaya = slug === "maya-2026";
@@ -27,6 +27,6 @@ export async function getDemoReport(
   const enriched = await enrichWrappedReport(raw);
   enriched.slug = slug;
   enriched.demoVersion = DEMO_VERSION;
-  saveWrappedReport(slug, enriched);
+  await saveWrappedReport(slug, enriched);
   return { report: enriched, views: existing?.views ?? 1 };
 }

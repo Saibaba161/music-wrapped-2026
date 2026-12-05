@@ -20,7 +20,7 @@ import {
   generateDemoSourceBundles,
 } from "../demo/sampleData";
 import { generateAppleDeveloperToken } from "../connectors/appleMusicKit";
-import { saveWrappedReport, getWrappedReport, getDb } from "../db";
+import { saveWrappedReport, getWrappedReport, deleteWrappedReport, listRecentReports } from "../db";
 import type { SourceBundle } from "../types";
 
 describe("Multi-platform music parsers", () => {
@@ -203,7 +203,7 @@ describe("Multi-platform music parsers", () => {
   });
 });
 
-describe("Unified analytics engine, Apple JWT & SQLite persistence", () => {
+describe("Unified analytics engine, Apple JWT & saved links", () => {
   it("merges demo multi-platform bundles, deduplicates overlaps, and computes rich stats", () => {
     const demoBundles = generateDemoSourceBundles(2026);
     const report = buildWrappedReport(demoBundles, {
@@ -282,7 +282,7 @@ describe("Unified analytics engine, Apple JWT & SQLite persistence", () => {
     delete process.env.APPLE_PRIVATE_KEY;
   });
 
-  it("persists and retrieves shareable Wrapped reports in SQLite", () => {
+  it("persists and retrieves shareable Wrapped reports", async () => {
     const demoBundles = generateDemoSourceBundles(2026);
     const report = buildWrappedReport(demoBundles, {
       displayName: "Test Listener",
@@ -290,16 +290,21 @@ describe("Unified analytics engine, Apple JWT & SQLite persistence", () => {
     });
 
     const slug = `test-slug-${Date.now()}`;
-    saveWrappedReport(slug, report);
-    const loaded = getWrappedReport(slug);
+    await saveWrappedReport(slug, report);
+    expect((await getWrappedReport(slug))?.views).toBe(1);
+    const loaded = await getWrappedReport(slug, { countView: true });
 
     expect(loaded).not.toBeNull();
     expect(loaded?.report.displayName).toBe("Test Listener");
     expect(loaded?.report.slug).toBe(slug);
     expect(loaded?.views).toBe(1);
 
-    // Clean up test row so homepage recent list stays pristine
-    getDb().prepare("DELETE FROM wrapped_reports WHERE slug = ?").run(slug);
+    expect((await getWrappedReport(slug, { countView: true }))?.views).toBe(2);
+    expect((await listRecentReports(6)).map((r) => r.slug)).toContain(slug);
+
+    await deleteWrappedReport(slug);
+    expect(await getWrappedReport(slug)).toBeNull();
+    expect((await listRecentReports(6)).map((r) => r.slug)).not.toContain(slug);
   });
 
   it("parses Google Takeout HTML watch-history.html fallback", () => {

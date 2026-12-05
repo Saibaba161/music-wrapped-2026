@@ -1,153 +1,165 @@
-import fs from "node:fs";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { Redis } from "@upstash/redis";
 import type { WrappedReport } from "./types";
 
-let dbInstance: DatabaseSync | null = null;
+/**
+ * Wrapped links and the artwork cache live in Upstash Redis, so a link made on one server opens on every other.
+ * Without Redis settings (tests, a fresh checkout) everything stays in memory for the life of the process.
+ */
 
-function getDbPath(): string {
-  if (process.env.DATABASE_PATH) {
-    const dir = path.dirname(process.env.DATABASE_PATH);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    return process.env.DATABASE_PATH;
-  }
-  // Vercel serverless filesystem is read-only outside /tmp
-  if (process.env.VERCEL) {
-    return "/tmp/music-wrapped-2026.db";
-  }
-  const dir = path.join(process.cwd(), "data");
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  return path.join(dir, "wrapped.db");
+interface Store {
+  get<T>(key: string): Promise<T | null>;
+  set(key: string, value: unknown, ttlSeconds?: number): Promise<void>;
+  incr(key: string): Promise<number>;
+  del(...keys: string[]): Promise<void>;
+  addRecent(slug: string, at: number): Promise<void>;
+  recent(limit: number): Promise<string[]>;
+  removeRecent(slug: string): Promise<void>;
 }
 
-export function getDb(): DatabaseSync {
-  if (dbInstance) return dbInstance;
+const ARTWORK_TTL = 60 * 60 * 24 * 30;
 
-  const db = new DatabaseSync(getDbPath());
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE IF NOT EXISTS wrapped_reports (
-      slug TEXT PRIMARY KEY,
-      display_name TEXT NOT NULL,
-      year INTEGER NOT NULL,
-      payload_json TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      views INTEGER NOT NULL DEFAULT 0
-    );
+// Local runs share the database with production, so keep their links out of production's way
+const NS = process.env.VERCEL_ENV === "production" ? "" : `${process.env.VERCEL_ENV || "local"}:`;
+const k = {
+  report: (slug: string) => `${NS}wrapped:${slug}`,
+  views: (slug: string) => `${NS}views:${slug}`,
+  recent: `${NS}recent`,
+  art: (key: string) => `${NS}art:${key}`,
+};
 
-    CREATE TABLE IF NOT EXISTS artwork_cache (
-      cache_key TEXT PRIMARY KEY,
-      artwork_url TEXT,
-      preview_url TEXT,
-      album_name TEXT,
-      genre TEXT,
-      accent_color TEXT,
-      updated_at TEXT NOT NULL
-    );
-  `);
-
-  // Safe migration for existing databases created before preview_url was added
-  const cols = db
-    .prepare(`PRAGMA table_info(artwork_cache)`)
-    .all() as { name: string }[];
-  if (!cols.some((c) => c.name === "preview_url")) {
-    db.exec(`ALTER TABLE artwork_cache ADD COLUMN preview_url TEXT`);
-  }
-
-  dbInstance = db;
-  return db;
-}
-
-export function saveWrappedReport(slug: string, report: WrappedReport): void {
-  const db = getDb();
-  const stmt = db.prepare(`
-    INSERT INTO wrapped_reports (slug, display_name, year, payload_json, created_at)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(slug) DO UPDATE SET
-      display_name = excluded.display_name,
-      year = excluded.year,
-      payload_json = excluded.payload_json
-  `);
-  const withSlug: WrappedReport = { ...report, slug };
-  stmt.run(
-    slug,
-    withSlug.displayName,
-    withSlug.year,
-    JSON.stringify(withSlug),
-    withSlug.createdAt || new Date().toISOString()
-  );
-}
-
-export function getWrappedReport(slug: string): { report: WrappedReport; views: number } | null {
-  const db = getDb();
-  const row = db
-    .prepare(`SELECT payload_json, views FROM wrapped_reports WHERE slug = ?`)
-    .get(slug) as { payload_json: string; views: number } | undefined;
-
-  if (!row) return null;
-
-  db.prepare(`UPDATE wrapped_reports SET views = views + 1 WHERE slug = ?`).run(slug);
-
+function redisStore(redis: Redis): Store {
   return {
-    report: JSON.parse(row.payload_json) as WrappedReport,
-    views: row.views + 1,
+    async get<T>(key: string) {
+      return (await redis.get<T>(key)) ?? null;
+    },
+    async set(key, value, ttl) {
+      if (ttl) await redis.set(key, value, { ex: ttl });
+      else await redis.set(key, value);
+    },
+    incr: (key) => redis.incr(key),
+    async del(...keys) {
+      if (keys.length) await redis.del(...keys);
+    },
+    async addRecent(slug, at) {
+      await redis.zadd(k.recent, { score: at, member: slug });
+    },
+    async recent(limit) {
+      return redis.zrange<string[]>(k.recent, 0, limit - 1, { rev: true });
+    },
+    async removeRecent(slug) {
+      await redis.zrem(k.recent, slug);
+    },
   };
 }
 
-export function listRecentReports(limit = 6): {
-  slug: string;
-  displayName: string;
-  year: number;
-  createdAt: string;
-  views: number;
-  topArtist?: string;
-  totalMinutes?: number;
-  platforms: string[];
-}[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT slug, display_name, year, payload_json, created_at, views
-       FROM wrapped_reports
-       ORDER BY created_at DESC
-       LIMIT ?`
-    )
-    .all(limit) as {
-    slug: string;
-    display_name: string;
-    year: number;
-    payload_json: string;
-    created_at: string;
-    views: number;
-  }[];
-
-  return rows.map((r) => {
-    try {
-      const parsed = JSON.parse(r.payload_json) as WrappedReport;
-      return {
-        slug: r.slug,
-        displayName: r.display_name,
-        year: r.year,
-        createdAt: r.created_at,
-        views: r.views,
-        topArtist: parsed.topArtists[0]?.artist,
-        totalMinutes: parsed.headline.totalMinutes,
-        platforms: parsed.platforms.map((p) => p.name),
-      };
-    } catch {
-      return {
-        slug: r.slug,
-        displayName: r.display_name,
-        year: r.year,
-        createdAt: r.created_at,
-        views: r.views,
-        platforms: [],
-      };
-    }
-  });
+function memoryStore(): Store {
+  const map = new Map<string, { value: unknown; until?: number }>();
+  const recent = new Map<string, number>();
+  const live = (key: string) => {
+    const e = map.get(key);
+    if (e?.until && e.until < Date.now()) map.delete(key);
+    return map.get(key);
+  };
+  return {
+    async get<T>(key: string) {
+      return (structuredClone(live(key)?.value) as T) ?? null;
+    },
+    async set(key, value, ttl) {
+      map.set(key, { value: structuredClone(value), until: ttl ? Date.now() + ttl * 1000 : undefined });
+    },
+    async incr(key) {
+      const n = Number(live(key)?.value ?? 0) + 1;
+      map.set(key, { value: n });
+      return n;
+    },
+    async del(...keys) {
+      keys.forEach((key) => map.delete(key));
+    },
+    async addRecent(slug, at) {
+      recent.set(slug, at);
+    },
+    async recent(limit) {
+      return [...recent].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([s]) => s);
+    },
+    async removeRecent(slug) {
+      recent.delete(slug);
+    },
+  };
 }
+
+let store: Store | null = null;
+function db(): Store {
+  if (store) return store;
+  const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (url && token) {
+    // Many artwork lookups fire at once; batch them into one request
+    store = redisStore(new Redis({ url, token, enableAutoPipelining: true }));
+  } else {
+    if (process.env.VERCEL) console.error("[db] no Redis settings; Wrapped links will not survive this server");
+    store = memoryStore();
+  }
+  return store;
+}
+
+/* ------------------------------ Wrapped links ------------------------------ */
+
+export async function saveWrappedReport(slug: string, report: WrappedReport): Promise<void> {
+  const withSlug: WrappedReport = { ...report, slug, createdAt: report.createdAt || new Date().toISOString() };
+  await db().set(k.report(slug), withSlug);
+  // Sample Wrappeds aren't anyone's, so they stay off the recent list
+  if (!withSlug.demoVersion) await db().addRecent(slug, Date.parse(withSlug.createdAt) || Date.now());
+}
+
+/** Loads a Wrapped. Pass countView when a person is opening it, so the view count goes up once. */
+export async function getWrappedReport(
+  slug: string,
+  { countView = false }: { countView?: boolean } = {}
+): Promise<{ report: WrappedReport; views: number } | null> {
+  const report = await db().get<WrappedReport>(k.report(slug));
+  if (!report) return null;
+  const views = countView ? await db().incr(k.views(slug)) : Number((await db().get<number>(k.views(slug))) ?? 0);
+  return { report, views: Math.max(1, views) };
+}
+
+export async function deleteWrappedReport(slug: string): Promise<void> {
+  await db().del(k.report(slug), k.views(slug));
+  await db().removeRecent(slug);
+}
+
+export async function listRecentReports(limit = 6): Promise<
+  {
+    slug: string;
+    displayName: string;
+    year: number;
+    createdAt: string;
+    views: number;
+    topArtist?: string;
+    totalMinutes?: number;
+    platforms: string[];
+  }[]
+> {
+  const slugs = await db().recent(limit);
+  const found = await Promise.all(slugs.map(async (slug) => ({ slug, f: await getWrappedReport(slug) })));
+  return found.flatMap(({ slug, f }) =>
+    f
+      ? [
+          {
+            slug,
+            displayName: f.report.displayName,
+            year: f.report.year,
+            createdAt: f.report.createdAt,
+            views: f.views,
+            topArtist: f.report.topArtists[0]?.artist,
+            totalMinutes: f.report.headline.totalMinutes,
+            platforms: f.report.platforms.map((p) => p.name),
+          },
+        ]
+      : []
+  );
+}
+
+/* ------------------------------ Artwork cache ------------------------------ */
 
 export interface ArtworkCacheEntry {
   artworkUrl: string | null;
@@ -157,51 +169,20 @@ export interface ArtworkCacheEntry {
   accentColor: string | null;
 }
 
-export function getCachedArtwork(cacheKey: string): ArtworkCacheEntry | null {
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT artwork_url, preview_url, album_name, genre, accent_color FROM artwork_cache WHERE cache_key = ?`
-    )
-    .get(cacheKey) as
-    | {
-        artwork_url: string | null;
-        preview_url: string | null;
-        album_name: string | null;
-        genre: string | null;
-        accent_color: string | null;
-      }
-    | undefined;
-
-  if (!row) return null;
-  return {
-    artworkUrl: row.artwork_url,
-    previewUrl: row.preview_url,
-    albumName: row.album_name,
-    genre: row.genre,
-    accentColor: row.accent_color,
-  };
+export async function getCachedArtwork(cacheKey: string): Promise<ArtworkCacheEntry | null> {
+  try {
+    return await db().get<ArtworkCacheEntry>(k.art(cacheKey));
+  } catch (err) {
+    // A cache miss only costs a slower lookup, so never fail a Wrapped over it
+    console.error("[db] artwork read failed", err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
-export function setCachedArtwork(cacheKey: string, entry: ArtworkCacheEntry): void {
-  const db = getDb();
-  db.prepare(
-    `INSERT INTO artwork_cache (cache_key, artwork_url, preview_url, album_name, genre, accent_color, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(cache_key) DO UPDATE SET
-       artwork_url = excluded.artwork_url,
-       preview_url = excluded.preview_url,
-       album_name = excluded.album_name,
-       genre = excluded.genre,
-       accent_color = excluded.accent_color,
-       updated_at = excluded.updated_at`
-  ).run(
-    cacheKey,
-    entry.artworkUrl,
-    entry.previewUrl,
-    entry.albumName,
-    entry.genre,
-    entry.accentColor,
-    new Date().toISOString()
-  );
+export async function setCachedArtwork(cacheKey: string, entry: ArtworkCacheEntry): Promise<void> {
+  try {
+    await db().set(k.art(cacheKey), entry, ARTWORK_TTL);
+  } catch (err) {
+    console.error("[db] artwork write failed", err instanceof Error ? err.message : err);
+  }
 }

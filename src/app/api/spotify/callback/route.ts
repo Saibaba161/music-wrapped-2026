@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     });
     const enriched = await enrichWrappedReport(rawReport);
     const slug = nanoid(8).toLowerCase();
-    saveWrappedReport(slug, enriched);
+    await saveWrappedReport(slug, enriched);
     return NextResponse.redirect(`${appUrl}/w/${slug}`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "spotify_sync_failed";

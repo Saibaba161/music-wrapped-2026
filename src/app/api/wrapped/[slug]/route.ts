@@ -6,7 +6,7 @@ export async function GET(
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
-  const result = getWrappedReport(slug);
+  const result = await getWrappedReport(slug);
 
   if (!result) {
     return NextResponse.json({ error: "Wrapped profile not found." }, { status: 404 });

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { getWrappedReport } from "@/lib/db";
 import { getDemoReport, isDemoSlug } from "@/lib/demo/demoReport";
 import { WrappedExperience } from "@/components/WrappedExperience";
@@ -6,10 +7,11 @@ import { ClientWrappedFallback } from "@/components/ClientWrappedFallback";
 
 export const dynamic = "force-dynamic";
 
-async function loadReportWithDemoFallback(slug: string) {
+// The page and its metadata share one load, so each visit counts once
+const loadReportWithDemoFallback = cache(async (slug: string) => {
   if (isDemoSlug(slug)) return getDemoReport(slug as "demo-2026");
-  return getWrappedReport(slug);
-}
+  return getWrappedReport(slug, { countView: true });
+});
 
 interface PageProps {
   params: Promise<{ slug: string }>;

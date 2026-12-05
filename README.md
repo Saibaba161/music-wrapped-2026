@@ -29,10 +29,11 @@ Sample Wrapped: `/w/demo-2026`.
 
 - `LASTFM_API_KEY` adds a “type your Last.fm username” option. Last.fm now only issues keys to Pro subscribers, so by default Last.fm users export their scrobbles as a CSV (lastfm.ghan.nl/export) and drop it in. ListenBrainz works without a key.
 - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` turn on “Sign in with Apple Music” (Replay top songs). Check them at `/connect`.
+- `KV_REST_API_URL`, `KV_REST_API_TOKEN` (set by the Upstash integration) keep shared links working. Local runs write under a `development:` prefix.
 
 ## Deploying to `wrapped.gdr7.me` (Vercel + Spaceship DNS)
 
-This repo is pre-configured with `vercel.json` and Vercel-safe SQLite paths (`/tmp` on serverless; demo routes auto-seed on cold start):
+Wrapped links are saved in Upstash Redis (Vercel Marketplace, `wrapped-db`), which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Without them links only last as long as the server process. Demo routes auto-seed on first load.
 
 1. Import `https://github.com/Saibaba161/music-wrapped-2026` in [vercel.com/new](https://vercel.com/new).
 2. Add environment variables in Vercel Project Settings:
