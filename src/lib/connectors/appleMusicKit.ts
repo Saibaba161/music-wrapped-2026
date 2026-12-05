@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { SignJWT, importPKCS8 } from "jose";
 import type { PlayEvent, RankedItem, SourceBundle, SummaryRankings } from "../types";
 import { DEFAULT_TRACK_MS } from "../parsers/normalize";
-import { probeReplay } from "./appleReplayProbe";
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
@@ -186,8 +185,9 @@ function countsOf(item: AppleResource): { playCount?: number; minutes?: number }
 
 /**
  * Pulls official Apple Music Replay (`v1/me/music-summaries`) — the year's ranked top songs,
- * artists and albums — plus the most recent plays. Apple does not expose
- * minutes or play times, so those come only from the full history export.
+ * artists and albums — plus the most recent plays. Apple does not expose play counts, minutes or
+ * play times through this API (checked against a real account, Dec 2026: `extend` adds nothing,
+ * there is no milestones endpoint), so those come only from the full history export.
  */
 export async function fetchAppleMusicKitBundle(musicUserToken: string, targetYear = 2026): Promise<SourceBundle> {
   const dev = await generateAppleDeveloperToken();
@@ -195,7 +195,8 @@ export async function fetchAppleMusicKitBundle(musicUserToken: string, targetYea
 
   // Replay first and on its own: it's the request that matters, and Apple rate-limits bursts
   const summariesRes = await appleApiFetch<{ data?: AppleResource[] }>(
-    `/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists,top-albums`,
+    // Song entries are bare IDs unless the song is asked for inline
+    `/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists,top-albums&include[song-period-summaries]=song`,
     dev,
     musicUserToken
   );
@@ -210,9 +211,6 @@ export async function fetchAppleMusicKitBundle(musicUserToken: string, targetYea
     appleApiFetch<{ data?: AppleResource[] }>(`/v1/me/recent/played/tracks?limit=30`, dev, musicUserToken),
     appleApiFetch<{ data?: AppleResource[] }>(`/v1/me/recent/played/tracks?limit=30&offset=30`, dev, musicUserToken),
   ]);
-
-  // TEMPORARY probe (see appleReplayProbe.ts), one request at a time after the real data
-  if (!process.env.VITEST) await probeReplay(dev, musicUserToken).catch(() => {});
 
   const sample = songItems[0];
   console.info("[apple] replay", {

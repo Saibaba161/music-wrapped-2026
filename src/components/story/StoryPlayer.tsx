@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, LayoutGrid, Pause, Play, RotateCcw, Share, Volume2, VolumeX, X } from "lucide-react";
 import type { WrappedReport } from "@/lib/types";
-import { CARD_LABELS, CARD_TINT, StoryCard, getCardIds, storySoundtrack, type CardId } from "@/components/cards/StoryCards";
+import { CARD_BG, CARD_LABELS, CARD_TINT, StoryCard, getCardIds, storySoundtrack, type CardId } from "@/components/cards/StoryCards";
 import { useAudioPreview } from "@/components/AudioPreviewContext";
 import { firstName } from "@/lib/format";
 import { useStorySound } from "./useStorySound";
@@ -335,7 +335,7 @@ export function StoryPlayer({
           /* ------------------------------ Cards ------------------------------ */
           <motion.div
             key="stage"
-            className="relative z-10 flex min-h-0 flex-1 items-start justify-center gap-6 pt-[max(6px,env(safe-area-inset-top))] sm:items-center sm:px-3 sm:py-5"
+            className="relative z-10 flex min-h-0 flex-1 items-start justify-center gap-6 pt-[env(safe-area-inset-top)] sm:items-center sm:px-3 sm:py-5"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -350,7 +350,7 @@ export function StoryPlayer({
               <ChevronLeft className="h-6 w-6" />
             </button>
 
-            <div className="flex flex-col items-center [--card-w:min(100vw,calc((100svh-78px)*9/16))] sm:[--card-w:min(calc(100vw-24px),calc((100svh-200px)*9/16),500px)]">
+            <div className="flex flex-col items-center [--card-w:min(calc(100vw-24px),calc((100svh-200px)*9/16),500px)]">
               {/* Progress (desktop: above the card) */}
               <div className="mb-3 hidden gap-1 sm:flex" style={{ width: "var(--card-w)" }}>
                 {ids.map((cid, i) => (
@@ -364,7 +364,8 @@ export function StoryPlayer({
               </div>
 
               <div
-                className="relative cursor-pointer overflow-hidden rounded-[14px] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)] sm:rounded-[18px]"
+                // Phones: the card fills the screen above the control row. Desktop: a 9:16 poster.
+                className="relative h-[calc(100svh-66px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-screen cursor-pointer overflow-hidden rounded-b-[16px] sm:aspect-[9/16] sm:h-auto sm:w-[var(--card-w)] sm:rounded-[18px] sm:shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]"
                 onPointerDown={onPointerDown}
                 onPointerUp={onPointerUp}
                 onPointerCancel={() => {
@@ -373,18 +374,21 @@ export function StoryPlayer({
                   if (heldRef.current) setPaused(false);
                   heldRef.current = false;
                 }}
-                style={{ touchAction: "pan-y", width: "var(--card-w)", aspectRatio: "9 / 16" }}
+                style={{ touchAction: "pan-y", background: CARD_BG[id], transition: "background-color .35s" }}
               >
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.div
                     key={id}
-                    className="absolute inset-0 [&>div]:h-full"
+                    className="absolute inset-0 flex items-center justify-center"
                     initial={{ opacity: 0, scale: 1.04 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.98 }}
                     transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                   >
-                    <StoryCard id={id} report={report} />
+                    {/* The poster keeps its 9:16 shape; on phones the card colour fills the rest of the screen */}
+                    <div className="w-[min(100vw,calc((100svh-66px-env(safe-area-inset-top)-env(safe-area-inset-bottom))*9/16))] sm:w-full">
+                      <StoryCard id={id} report={report} />
+                    </div>
                   </motion.div>
                 </AnimatePresence>
 
@@ -461,7 +465,7 @@ export function StoryPlayer({
       {/* Bottom actions */}
       {/* Phone: one slim row under the card */}
       {started && !finale && (
-        <div className="relative z-10 flex items-center gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2.5 sm:hidden">
+        <div className="relative z-10 flex h-[calc(66px+env(safe-area-inset-bottom))] items-center gap-2 px-3 pb-[env(safe-area-inset-bottom)] sm:hidden">
           {hasSound && (
             <button
               type="button"

@@ -589,6 +589,12 @@ export function StartFlow({
     [bundles]
   );
   const currentBundles = bundles.filter((b) => appForBundle(b) === current);
+  // Sign-in alone gives Replay rankings, not plays, so count songs there instead
+  const fileBundles = bundles.filter((b) => b.ingestionMethod !== "musickit");
+  const replaySongs = Math.max(0, ...bundles.map((b) => (b.ingestionMethod === "musickit" ? b.summary?.topSongs.length ?? 0 : 0)));
+  const readyStat = fileBundles.length
+    ? `${fmt(fileBundles.reduce((s, b) => s + b.events.reduce((x, e) => x + Math.max(1, e.playCount ?? 1), 0), 0))} plays`
+    : `${replaySongs} top songs`;
 
   useEffect(() => {
     setError(null);
@@ -630,12 +636,22 @@ export function StartFlow({
         addBundles(parsed);
         const landed = appForBundle(parsed[0]);
         if (landed !== current) setCurrent(landed);
+        moveOn(landed);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "We couldn’t read that file.");
     } finally {
       setBusy(null);
     }
+  };
+
+  /** Once an app's history is in, move on by itself: the next app still to do, or the last step. */
+  const moveOn = (landed: AppId) => {
+    const remaining = apps.filter((a) => a !== landed && !bundles.some((b) => appForBundle(b) === a));
+    window.setTimeout(() => {
+      if (remaining[0]) setCurrent(remaining[0]);
+      else setStage("ready");
+    }, 1100);
   };
 
   const handleAppleSignIn = async () => {
@@ -661,6 +677,7 @@ export function StartFlow({
       const data = (await res.json()) as { bundle?: SourceBundle; error?: string };
       if (!res.ok || !data.bundle) throw new Error(data.error || "We couldn’t load your Apple Music history.");
       addBundles([data.bundle]);
+      moveOn("apple");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Apple Music sign-in failed.");
     } finally {
@@ -822,7 +839,7 @@ export function StartFlow({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className="mx-auto max-w-[1240px] px-4 pb-32 pt-8 sm:px-6 sm:pt-12"
+            className="mx-auto max-w-[1240px] px-4 pb-48 pt-8 sm:px-6 sm:pt-12 lg:pb-32"
           >
             {/* App tabs */}
             <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -1143,8 +1160,96 @@ export function StartFlow({
               </aside>
             </div>
 
-            {/* Bottom bar */}
-            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/90 backdrop-blur-md">
+            {/* Bottom bar, phones: the next thing to do is always under your thumb */}
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+              <div className="px-4 py-3">
+                {error && (
+                  <p role="alert" className="mb-2 text-[13px] leading-snug text-tomato">
+                    {error}
+                  </p>
+                )}
+                {currentBundles.length > 0 ? (
+                  <>
+                    <motion.div
+                      key={currentBundles.map((b) => b.id).join()}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="mb-3 flex items-center gap-3"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime text-ink">
+                        <Check className="h-4 w-4" strokeWidth={3} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[15px] font-semibold">{appInfo.name} is ready</p>
+                        <BundleSummary bundle={currentBundles[currentBundles.length - 1]} />
+                      </div>
+                    </motion.div>
+                    <div className="flex gap-2">
+                      {nextApp && (
+                        <button
+                          type="button"
+                          onClick={() => setCurrent(nextApp)}
+                          className="flex-1 rounded-full border border-ink px-4 py-3.5 text-[15px] font-semibold"
+                        >
+                          Next: {appById(nextApp)?.name}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setStage("ready")}
+                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[15px] font-semibold text-paper"
+                      >
+                        Continue <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </>
+                ) : method.kind === "signin" ? (
+                  <button
+                    type="button"
+                    onClick={handleAppleSignIn}
+                    disabled={busy === "apple"}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper disabled:opacity-60"
+                  >
+                    {busy === "apple" ? <Loader2 className="h-4 w-4 animate-spin" /> : <AppIcon app="apple" size={22} />}
+                    {busy === "apple" ? "Getting your Replay…" : "Sign in with Apple Music"}
+                  </button>
+                ) : method.kind === "file" ? (
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={busy === "files"}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper disabled:opacity-60"
+                  >
+                    {busy === "files" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-5 w-5" />}
+                    {busy === "files" ? "Reading your file…" : `Add ${method.file}`}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = document.getElementById("uname");
+                      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      el?.focus();
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper"
+                  >
+                    Enter your {method.label} username
+                  </button>
+                )}
+                {currentBundles.length === 0 && bundles.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setStage("ready")}
+                    className="mt-2 w-full text-center text-[14px] font-medium text-ink/60 underline-offset-4 hover:underline"
+                  >
+                    Skip {appInfo.name} and continue with {bundles.length === 1 ? "your other app" : `${bundles.length} sources`}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Bottom bar, desktop */}
+            <div className="fixed inset-x-0 bottom-0 z-30 hidden border-t border-line bg-paper/90 backdrop-blur-md lg:block">
               <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
                 <p className="hidden text-[14px] text-ink/60 sm:block">
                   {bundles.length === 0
@@ -1192,7 +1297,7 @@ export function StartFlow({
               <ArrowLeft className="h-4 w-4" /> Back
             </button>
             <p className="mt-8 font-medium text-[14px] text-ink/55">
-              Ready · <span className="tnum">{fmt(totalPlays)}</span> plays · Last thing: sign it
+              Ready · <span className="tnum">{readyStat}</span> · Last thing: sign it
             </p>
             {/* The name is typed straight into the headline the cards will carry */}
             <h1 className="display mt-4 text-[64px] leading-[0.95] sm:text-[110px]">
@@ -1223,8 +1328,12 @@ export function StartFlow({
               {bundles.map((b) => (
                 <li key={b.id} className="flex items-center gap-3 border-b border-line py-4">
                   <AppDot id={appForBundle(b)} size={12} />
-                  <SourceTitle bundle={b} className="flex-1 text-[17px] font-medium" />
-                  <BundleSummary bundle={b} />
+                  <div className="min-w-0 flex-1">
+                    <SourceTitle bundle={b} className="block truncate text-[17px] font-medium" />
+                    <div className="mt-0.5">
+                      <BundleSummary bundle={b} />
+                    </div>
+                  </div>
                 </li>
               ))}
               {apps

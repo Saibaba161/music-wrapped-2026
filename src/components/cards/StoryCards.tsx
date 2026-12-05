@@ -52,6 +52,23 @@ export const CARD_LABELS: Record<CardId, string> = {
   summary: "The summary",
 };
 
+/** Each card's background, so a full-screen phone story can fill the edges around the 9:16 poster. */
+export const CARD_BG: Record<CardId, string> = {
+  cover: "#0d0d0f",
+  minutes: "#d4ff3a",
+  apps: "#2a3cff",
+  artist: "#0d0d0f",
+  songs: "#f1e6cf",
+  artists: "#2a3cff",
+  albums: "#ff9ad5",
+  clock: "#0d0d0f",
+  eras: "#ff4a1c",
+  bigday: "#ff9ad5",
+  obsession: "#ebe8e0",
+  streak: "#f5f3ee",
+  summary: "#0d0d0f",
+};
+
 /** Signature color per card, used for the ambient glow behind the story player. */
 export const CARD_TINT: Record<CardId, string> = {
   cover: "#d4ff3a",
