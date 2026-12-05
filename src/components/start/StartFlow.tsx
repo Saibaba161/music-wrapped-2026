@@ -326,7 +326,7 @@ const SOURCE_NAME: Partial<Record<SourceBundle["ingestionMethod"], string>> = {
   apple_privacy_csv: "Full history",
   apple_daily_csv: "Full history",
   yt_takeout: "Google Takeout",
-  spotify_export: "Spotify data",
+  spotify_export: "Account data",
   spotify_oauth: "Signed in",
   listenbrainz: "ListenBrainz",
   lastfm: "Scrobbles",
