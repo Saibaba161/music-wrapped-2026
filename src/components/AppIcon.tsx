@@ -12,7 +12,7 @@ const APP_TO_PLATFORM: Record<AppId, MusicPlatform> = {
   other: "local",
 };
 
-const NAMES: Record<MusicPlatform, string> = {
+export const PLATFORM_NAMES: Record<MusicPlatform, string> = {
   apple_music: "Apple Music",
   youtube_music: "YouTube Music",
   spotify: "Spotify",
@@ -73,8 +73,8 @@ export function AppIcon({
   return (
     <span
       role="img"
-      aria-label={title ?? NAMES[p]}
-      title={title ?? NAMES[p]}
+      aria-label={title ?? PLATFORM_NAMES[p]}
+      title={title ?? PLATFORM_NAMES[p]}
       className={`inline-flex shrink-0 overflow-hidden align-middle ${className}`}
       style={style}
     >

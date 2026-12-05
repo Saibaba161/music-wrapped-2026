@@ -193,7 +193,11 @@ export function StoryPlayer({
       </div>
 
       {/* Top bar */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[1240px] items-center justify-between px-4 pt-3 sm:px-6 sm:pt-5">
+      <div
+        className={`relative z-10 mx-auto w-full max-w-[1240px] items-center justify-between px-4 pt-3 sm:px-6 sm:pt-5 ${
+          started && !finale ? "hidden sm:flex" : "flex"
+        }`}
+      >
         <button
           type="button"
           onClick={onExit}
@@ -359,7 +363,7 @@ export function StoryPlayer({
           /* ------------------------------ Cards ------------------------------ */
           <motion.div
             key="stage"
-            className="relative z-10 flex min-h-0 flex-1 items-center justify-center gap-6 px-3 py-3 sm:py-5"
+            className="relative z-10 flex min-h-0 flex-1 items-start justify-center gap-6 pt-[max(6px,env(safe-area-inset-top))] sm:items-center sm:px-3 sm:py-5"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -374,12 +378,9 @@ export function StoryPlayer({
               <ChevronLeft className="h-6 w-6" />
             </button>
 
-            <div
-              className="flex flex-col items-center"
-              style={{ ["--card-w" as string]: "min(calc(100vw - 24px), calc((100svh - 200px) * 9 / 16), 500px)" }}
-            >
-              {/* Progress */}
-              <div className="mb-3 flex gap-1" style={{ width: "var(--card-w)" }}>
+            <div className="flex flex-col items-center [--card-w:min(100vw,calc((100svh-78px)*9/16))] sm:[--card-w:min(calc(100vw-24px),calc((100svh-200px)*9/16),500px)]">
+              {/* Progress (desktop: above the card) */}
+              <div className="mb-3 hidden gap-1 sm:flex" style={{ width: "var(--card-w)" }}>
                 {ids.map((cid, i) => (
                   <div key={cid} className="h-[3px] flex-1 overflow-hidden rounded-full bg-paper/20">
                     <div
@@ -391,7 +392,7 @@ export function StoryPlayer({
               </div>
 
               <div
-                className="relative cursor-pointer overflow-hidden rounded-[18px] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]"
+                className="relative cursor-pointer overflow-hidden rounded-[14px] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)] sm:rounded-[18px]"
                 onPointerDown={onPointerDown}
                 onPointerUp={onPointerUp}
                 onPointerCancel={() => {
@@ -414,10 +415,22 @@ export function StoryPlayer({
                     <StoryCard id={id} report={report} />
                   </motion.div>
                 </AnimatePresence>
+
+                {/* Phone: thin progress bars along the card's top edge, like a story */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex gap-[3px] bg-gradient-to-b from-black/25 to-transparent px-2 pb-3 pt-[7px] sm:hidden">
+                  {ids.map((cid, i) => (
+                    <div key={cid} className="h-[2.5px] flex-1 overflow-hidden rounded-full bg-white/35">
+                      <div
+                        className="h-full bg-white"
+                        style={{ width: i < index ? "100%" : i === index ? `${(elapsed / DURATION) * 100}%` : "0%" }}
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Now playing */}
-              <div className="mt-3 flex h-6 items-center justify-center" style={{ width: "var(--card-w)" }}>
+              <div className="mt-3 hidden h-6 items-center justify-center sm:flex" style={{ width: "var(--card-w)" }}>
                 <AnimatePresence mode="wait">
                   {sound && nowPlaying && (
                     <motion.p
@@ -458,8 +471,52 @@ export function StoryPlayer({
       </AnimatePresence>
 
       {/* Bottom actions */}
+      {/* Phone: one slim row under the card */}
       {started && !finale && (
-        <div className="relative z-10 mx-auto flex w-full max-w-[560px] flex-wrap items-center justify-center gap-2 px-4 pb-5 sm:pb-7">
+        <div className="relative z-10 flex items-center gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2.5 sm:hidden">
+          {hasSound && (
+            <button
+              type="button"
+              onClick={() => setSound((v) => !v)}
+              aria-label={sound ? "Sound off" : "Sound on"}
+              aria-pressed={sound}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                sound ? "bg-lime text-ink" : "bg-paper/10 text-paper"
+              }`}
+            >
+              {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
+          )}
+          <div className="min-w-0 flex-1 text-[12px] leading-tight text-paper/60">
+            {paused ? (
+              <span className="text-paper">Paused</span>
+            ) : sound && nowPlaying ? (
+              <>
+                <span className="block truncate font-medium text-paper">{nowPlaying.title}</span>
+                <span className="block truncate">{nowPlaying.artist}</span>
+              </>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => onShare(id)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-paper px-4 py-2.5 text-[14px] font-semibold text-ink"
+          >
+            <Share className="h-4 w-4" /> Share
+          </button>
+          <button
+            type="button"
+            onClick={onExit}
+            aria-label="Close"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper/10"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {started && !finale && (
+        <div className="relative z-10 mx-auto hidden w-full max-w-[560px] flex-wrap items-center justify-center gap-2 px-4 pb-5 sm:flex sm:pb-7">
           <button
             type="button"
             onClick={() => onShare(id)}

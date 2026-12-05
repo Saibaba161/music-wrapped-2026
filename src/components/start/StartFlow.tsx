@@ -1,10 +1,10 @@
 "use client";
 
-import { AppIcon } from "@/components/AppIcon";
+import { AppIcon, PLATFORM_NAMES } from "@/components/AppIcon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
@@ -362,39 +362,167 @@ function BundleSummary({ bundle }: { bundle: SourceBundle }) {
   );
 }
 
-const LOADING_LINES = [
-  "Counting every play",
-  "Merging your apps",
-  "Finding your top songs",
-  "Fetching album art",
-  "Drawing your year",
-];
+/** The wait while the cards are made: your own songs scrolling past, your play count climbing. */
+function Building({ bundles, plays }: { bundles: SourceBundle[]; plays: number }) {
+  const reduce = useReducedMotion();
 
-function Building({ plays }: { plays: number }) {
-  const [i, setI] = useState(0);
+  const { songs, songCount, artistCount, platforms } = useMemo(() => {
+    const bySong = new Map<string, { title: string; artist: string; n: number }>();
+    const artists = new Set<string>();
+    const seen = new Set<MusicPlatform>();
+    for (const b of bundles) {
+      seen.add(b.platform);
+      for (const e of b.events) {
+        if (!e.track) continue;
+        const key = `${e.track.toLowerCase()}::${e.artist.toLowerCase()}`;
+        const hit = bySong.get(key);
+        const n = Math.max(1, e.playCount ?? 1);
+        if (hit) hit.n += n;
+        else bySong.set(key, { title: e.track, artist: e.artist, n });
+        if (e.artist) artists.add(e.artist.toLowerCase());
+      }
+    }
+    const top = [...bySong.values()].sort((x, y) => y.n - x.n).slice(0, 36);
+    return { songs: top, songCount: bySong.size, artistCount: artists.size, platforms: [...seen] };
+  }, [bundles]);
+
+  const appNames = platforms.map((p) => PLATFORM_NAMES[p]);
+  const steps = [
+    `Reading ${fmt(plays)} plays`,
+    appNames.length > 1 ? `Merging ${appNames.slice(0, -1).join(", ")} and ${appNames.at(-1)}` : `Sorting your ${appNames[0] ?? "music"}`,
+    `Ranking ${fmt(songCount)} ${songCount === 1 ? "song" : "songs"} and ${fmt(artistCount)} ${
+      artistCount === 1 ? "artist" : "artists"
+    }`,
+    "Finding every cover",
+    "Drawing your cards",
+  ];
+
+  // Step through; the last one holds until the page moves on
+  const [step, setStep] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setI((x) => Math.min(x + 1, LOADING_LINES.length - 1)), 1400);
+    const t = setInterval(() => setStep((x) => Math.min(x + 1, steps.length - 1)), 1100);
     return () => clearInterval(t);
-  }, []);
+  }, [steps.length]);
+
+  // Play count climbs from zero
+  const [shown, setShown] = useState(reduce ? plays : 0);
+  useEffect(() => {
+    if (reduce) return setShown(plays);
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - start) / 1800);
+      setShown(plays * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [plays, reduce]);
+
+  // Rows of your songs, drifting in opposite directions behind everything
+  const rows = [0, 1, 2, 3, 4].map((r) => {
+    const own = songs.filter((_, i) => i % 5 === r);
+    const row = own.length ? own : songs;
+    const filled = [...row];
+    while (filled.length && filled.length < 8) filled.push(...row);
+    return r ? filled.slice(r).concat(filled.slice(0, r)) : filled;
+  });
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-ink px-6 text-paper"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-ink px-6 text-paper"
+      role="status"
+      aria-live="polite"
     >
-      <svg width="132" height="132" viewBox="0 0 132 132" className="spin-slow" aria-hidden>
-        <circle cx="66" cy="66" r="64" fill="#1b1b1f" />
-        {[52, 44, 36].map((r) => (
-          <circle key={r} cx="66" cy="66" r={r} fill="none" stroke="#f5f3ee" strokeOpacity=".12" />
-        ))}
-        <circle cx="66" cy="66" r="20" fill="#d4ff3a" />
-        <circle cx="66" cy="66" r="3" fill="#0d0d0f" />
-        <path d="M66 10 A56 56 0 0 1 116 40" stroke="#f5f3ee" strokeOpacity=".35" strokeWidth="2" fill="none" />
-      </svg>
-      <p className="display mt-10 text-center text-[44px] sm:text-[64px]">{LOADING_LINES[i]}…</p>
-      <p className="mt-3 font-mono text-[12px] uppercase tracking-[0.16em] text-paper/50 tnum">
-        {fmt(plays)} plays
-      </p>
+      <div aria-hidden className="pointer-events-none absolute inset-0 flex flex-col justify-around py-[4vh] opacity-[0.16]">
+        {rows.map((row, r) =>
+          row.length ? (
+            <div key={r} className="flex whitespace-nowrap">
+              <div
+                className="marquee flex shrink-0 gap-10 pr-10"
+                style={{ animationDuration: `${34 + r * 7}s`, animationDirection: r % 2 ? "reverse" : "normal" }}
+              >
+                {[...row, ...row].map((s, i) => (
+                  <span key={i} className="display text-[clamp(40px,8vw,110px)] leading-none">
+                    {s.title}
+                    <span className="text-lime"> · </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null
+        )}
+      </div>
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(13,13,15,0.85)_15%,transparent_60%)]" />
+
+      <div className="relative flex flex-col items-center">
+        {/* Record and tonearm */}
+        <div className="relative h-[150px] w-[170px]">
+          <svg width="150" height="150" viewBox="0 0 132 132" className="spin-slow absolute left-0 top-0" aria-hidden>
+            <circle cx="66" cy="66" r="64" fill="#1b1b1f" />
+            {[58, 52, 46, 40, 34].map((r) => (
+              <circle key={r} cx="66" cy="66" r={r} fill="none" stroke="#f5f3ee" strokeOpacity=".09" />
+            ))}
+            <path d="M66 6 A60 60 0 0 1 120 40" stroke="#f5f3ee" strokeOpacity=".3" strokeWidth="2" fill="none" />
+            <path d="M12 92 A60 60 0 0 0 40 120" stroke="#f5f3ee" strokeOpacity=".18" strokeWidth="2" fill="none" />
+            <circle cx="66" cy="66" r="21" fill="#d4ff3a" />
+            <circle cx="66" cy="66" r="3" fill="#0d0d0f" />
+          </svg>
+          <motion.svg
+            width="60"
+            height="120"
+            viewBox="0 0 60 120"
+            className="absolute -top-2 right-0"
+            style={{ transformOrigin: "46px 12px" }}
+            initial={{ rotate: reduce ? 22 : -18 }}
+            animate={{ rotate: 22 }}
+            transition={{ delay: 0.3, duration: 0.9, ease: [0.3, 0.7, 0.2, 1] }}
+            aria-hidden
+          >
+            <circle cx="46" cy="12" r="9" fill="#2a2a30" />
+            <circle cx="46" cy="12" r="3.5" fill="#f5f3ee" fillOpacity=".5" />
+            <path d="M46 12 L46 78 L30 100" stroke="#f5f3ee" strokeOpacity=".75" strokeWidth="3" strokeLinecap="round" fill="none" />
+            <rect x="22" y="96" width="14" height="10" rx="2" transform="rotate(35 29 101)" fill="#f5f3ee" />
+          </motion.svg>
+        </div>
+
+        <p className="display tnum mt-8 text-[64px] leading-none text-lime sm:text-[88px]">{fmt(shown)}</p>
+        <p className="mt-2 flex items-center gap-2 text-[14px] text-paper/60">
+          <span>plays from</span>
+          <span className="flex items-center gap-1.5">
+            {platforms.map((p) => (
+              <AppIcon key={p} platform={p} size={18} />
+            ))}
+          </span>
+          <span className="text-paper">{appNames.length > 2 ? `${appNames.length} apps` : appNames.join(" + ")}</span>
+        </p>
+
+        <ul className="mt-9 w-[min(320px,80vw)] space-y-2.5 text-[15px]">
+          {steps.map((label, i) => {
+            const done = i < step;
+            const active = i === step;
+            return (
+              <motion.li
+                key={i}
+                initial={false}
+                animate={{ opacity: done ? 0.45 : active ? 1 : 0.18 }}
+                className="flex items-center gap-3"
+              >
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                    done ? "bg-lime text-ink" : active ? "border-2 border-lime/30 border-t-lime spin-fast" : "border border-paper/30"
+                  }`}
+                >
+                  {done && <Check className="h-3 w-3" strokeWidth={3.5} />}
+                </span>
+                <span className={active ? "font-medium" : ""}>{label}</span>
+              </motion.li>
+            );
+          })}
+        </ul>
+      </div>
     </motion.div>
   );
 }
@@ -573,7 +701,7 @@ export function StartFlow({
 
   return (
     <div className="min-h-screen">
-      {busy === "build" && <Building plays={totalPlays} />}
+      {busy === "build" && <Building bundles={bundles} plays={totalPlays} />}
 
       <header className="sticky top-0 z-40 border-b border-line bg-paper/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6">

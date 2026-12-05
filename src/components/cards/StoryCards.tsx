@@ -452,23 +452,26 @@ function SongsCard({ report }: { report: WrappedReport }) {
       <div style={{ padding: `${cq(7)} ${cq(7)} 0` }}>
         <Kicker>Your top songs</Kicker>
       </div>
-      <div className="flex items-end" style={{ padding: `${cq(6)} ${cq(7)} 0`, gap: cq(4) }}>
-        <Art
-          src={first.artworkUrl}
-          alt={first.album || first.track}
-          className="aspect-square shrink-0"
-          style={{ width: cq(46), boxShadow: "0 2cqw 6cqw rgba(0,0,0,.25)" }}
-        />
-        <div className="min-w-0">
-          <div className="display" style={{ fontSize: cq(16), lineHeight: 0.8 }}>
+      <div style={{ padding: `${cq(5)} ${cq(7)} 0` }}>
+        <div className="flex items-end justify-between" style={{ gap: cq(4) }}>
+          <Art
+            src={first.artworkUrl}
+            alt={first.album || first.track}
+            className="aspect-square shrink-0"
+            style={{ width: cq(52), boxShadow: "0 2cqw 6cqw rgba(0,0,0,.25)" }}
+          />
+          <div className="display tnum" style={{ fontSize: cq(34), lineHeight: 0.74, marginRight: cq(-1) }}>
             1
           </div>
-          <div className="display-normal" style={{ fontSize: cq(5.6), lineHeight: 1.02, marginTop: cq(2) }}>
-            {first.track}
-          </div>
-          <div style={{ fontSize: cq(3.6), opacity: 0.65, marginTop: cq(1) }}>
-            {first.artist} · {fmt(first.plays)} plays
-          </div>
+        </div>
+        <div
+          className="display-normal line-clamp-2"
+          style={{ fontSize: cq(7.2), lineHeight: 1, marginTop: cq(4) }}
+        >
+          {first.track}
+        </div>
+        <div className="truncate" style={{ fontSize: cq(3.8), opacity: 0.65, marginTop: cq(1.4) }}>
+          {first.artist} · {fmt(first.plays)} plays
         </div>
       </div>
       <div className="absolute inset-x-0" style={{ bottom: cq(15), padding: `0 ${cq(7)}` }}>
