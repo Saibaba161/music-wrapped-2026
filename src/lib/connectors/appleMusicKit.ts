@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { SignJWT, importPKCS8 } from "jose";
 import type { PlayEvent, RankedItem, SourceBundle, SummaryRankings } from "../types";
 import { DEFAULT_TRACK_MS } from "../parsers/normalize";
+import { probeReplay } from "./appleReplayProbe";
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
@@ -155,6 +156,9 @@ export async function fetchAppleMusicKitBundle(musicUserToken: string, targetYea
   const dev = await generateAppleDeveloperToken();
   const warnings: string[] = [];
 
+  // TEMPORARY probe (see appleReplayProbe.ts); runs alongside the real requests
+  const probe = process.env.VITEST ? Promise.resolve() : probeReplay(dev, musicUserToken).catch(() => {});
+
   const [summariesRes, recentA, recentB, heavyRes] = await Promise.all([
     appleApiFetch<{ data?: AppleResource[] }>(
       `/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists,top-albums`,
@@ -173,6 +177,8 @@ export async function fetchAppleMusicKitBundle(musicUserToken: string, targetYea
     drainView(views["top-artists"], 50, dev, musicUserToken),
     drainView(views["top-albums"], 50, dev, musicUserToken),
   ]);
+
+  await probe;
 
   const sample = songItems[0];
   console.info("[apple] replay", {
