@@ -10,7 +10,7 @@ import { Logo, SiteFooter } from "@/components/site/Site";
 import { StoryCard, getCardIds, rankingsOnly, CARD_LABELS, type CardId } from "@/components/cards/StoryCards";
 import { YearWaveform } from "@/components/YearWaveform";
 import { useAudioPreview } from "@/components/AudioPreviewContext";
-import { DAY_NAMES, MONTHS, firstName, fmt, hourLabel, shortDate } from "@/lib/format";
+import { DAY_NAMES, MONTHS, firstName, fmt, hourLabel, shortDate, songTitle, albumTitle } from "@/lib/format";
 
 /* ------------------------------ helpers ------------------------------ */
 
@@ -110,6 +110,8 @@ export function ReportPage({
   const peakMonth = report.monthlyEras.reduce((a, b) => (b.minutes > a.minutes ? b : a), report.monthlyEras[0]);
   const cards = getCardIds(report);
   const ranked = rankingsOnly(report);
+  // One app means every row would carry the same badge
+  const multiApp = report.platforms.length > 1;
   const theirSongs = topArtist
     ? report.topTracks.filter((t) => t.artist.toLowerCase().includes(topArtist.artist.toLowerCase()))
     : [];
@@ -170,7 +172,7 @@ export function ReportPage({
           </h1>
           <p className="mt-6 max-w-[520px] text-[19px] leading-relaxed text-ink/75">
             {ranked
-              ? `${report.topArtists[0]?.artist ?? "Your #1"} at the top, “${report.topTracks[0]?.track ?? ""}” on repeat${
+              ? `${report.topArtists[0]?.artist ?? "Your #1"} at the top, “${songTitle(report.topTracks[0]?.track)}” on repeat${
                   report.topGenres[0] ? `, and a lot of ${report.topGenres[0].name}` : ""
                 }.`
               : report.persona.tagline || report.persona.editorialNotes}
@@ -264,13 +266,13 @@ export function ReportPage({
                     <p className="text-[15px] text-paper/70">
                       <span className="tnum font-semibold text-paper">{theirSongs.length}</span> of your top{" "}
                       {report.topTracks.length} songs
-                      {theirSongs[0] ? <> · highest “{theirSongs[0].track}”</> : null}
+                      {theirSongs[0] ? <> · highest “{songTitle(theirSongs[0].track)}”</> : null}
                     </p>
                   ) : (
                     <p className="text-[15px] text-paper/70">
                       <span className="tnum font-semibold text-paper">{fmt(topArtist.minutes)}</span> minutes ·{" "}
                       <span className="tnum">{fmt(topArtist.plays)}</span> plays
-                      {topArtist.topTrack ? <> · mostly “{topArtist.topTrack}”</> : null}
+                      {topArtist.topTrack ? <> · mostly “{songTitle(topArtist.topTrack)}”</> : null}
                     </p>
                   )}
                 </div>
@@ -278,13 +280,16 @@ export function ReportPage({
             </div>
             <ol>
               {report.topArtists.slice(1, 10).map((a) => (
-                <li key={a.artist} className="grid grid-cols-[36px_44px_1fr_auto] items-center gap-3 border-b border-line py-3">
+                <li
+                  key={a.artist}
+                  className={`grid items-center gap-3 border-b border-line py-3 ${ranked ? "grid-cols-[36px_44px_1fr]" : "grid-cols-[36px_44px_1fr_auto]"}`}
+                >
                   <span className="display text-[26px] tnum">{a.rank}</span>
                   <Img src={a.artworkUrl} alt={a.artist} className="h-11 w-11 rounded-full" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-[17px] font-semibold">{a.artist}</span>
-                      <Dot platform={a.dominantPlatform} />
+                      {multiApp && <Dot platform={a.dominantPlatform} />}
                     </div>
                     {!ranked && (
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.07]">
@@ -292,7 +297,7 @@ export function ReportPage({
                       </div>
                     )}
                   </div>
-                  <span className="w-[72px] text-right font-mono text-[13px] tnum text-ink/60">{ranked ? "" : `${fmt(a.minutes)}m`}</span>
+                  {!ranked && <span className="w-[72px] text-right font-mono text-[13px] tnum text-ink/60">{fmt(a.minutes)}m</span>}
                 </li>
               ))}
             </ol>
@@ -304,16 +309,20 @@ export function ReportPage({
       <Section kicker="Top songs" title="On repeat.">
         <ol className="grid gap-x-10 lg:grid-cols-2">
           {report.topTracks.slice(0, 10).map((t) => (
-            <li key={`${t.track}-${t.artist}`} className="grid grid-cols-[36px_56px_1fr_auto_auto] items-center gap-3 border-b border-line py-3">
+            <li
+              key={`${t.track}-${t.artist}`}
+              className={`grid items-center gap-3 border-b border-line py-3 ${ranked ? "grid-cols-[32px_56px_1fr_auto]" : "grid-cols-[32px_56px_1fr_auto_auto]"}`}
+            >
               <span className="display text-[26px] tnum">{t.rank}</span>
               <Img src={t.artworkUrl} alt={t.album || t.track} className="h-14 w-14 rounded-[6px]" />
               <div className="min-w-0">
-                <div className="truncate text-[16px] font-semibold">{t.track}</div>
-                <div className="flex items-center gap-1.5 truncate text-[14px] text-ink/55">
-                  <Dot platform={t.dominantPlatform} /> {t.artist}
+                <div className="line-clamp-2 text-[16px] font-semibold leading-snug sm:truncate">{songTitle(t.track)}</div>
+                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[14px] text-ink/55">
+                  {multiApp && <Dot platform={t.dominantPlatform} />}
+                  <span className="truncate">{t.artist}</span>
                 </div>
               </div>
-              <span className="font-mono text-[13px] tnum text-ink/60">{ranked ? "" : `${fmt(t.plays)}×`}</span>
+              {!ranked && <span className="font-mono text-[13px] tnum text-ink/60">{fmt(t.plays)}×</span>}
               <PlayBtn track={{ title: t.track, artist: t.artist, artworkUrl: t.artworkUrl, previewUrl: t.previewUrl }} size="sm" />
             </li>
           ))}
@@ -333,7 +342,7 @@ export function ReportPage({
                   </span>
                 </div>
                 <figcaption className="mt-3">
-                  <div className="truncate text-[15px] font-semibold">{a.album}</div>
+                  <div className="truncate text-[15px] font-semibold">{albumTitle(a.album)}</div>
                   <div className="truncate text-[13px] text-ink/55">
                     {a.artist}
                     {ranked ? "" : ` · ${fmt(a.minutes)}m`}
@@ -476,7 +485,7 @@ export function ReportPage({
             <Moment
               label="Biggest day"
               big={shortDate(report.streaks.biggestDay.date)}
-              text={`${fmt(report.streaks.biggestDay.minutes)} minutes. The one on repeat: ${report.streaks.biggestDay.topTrack}.`}
+              text={`${fmt(report.streaks.biggestDay.minutes)} minutes. The one on repeat: ${songTitle(report.streaks.biggestDay.topTrack)}.`}
               tone="pink"
             />
           )}
@@ -484,13 +493,13 @@ export function ReportPage({
             <Moment
               label="Most in one day"
               big={`${report.streaks.bingeRecord.count}×`}
-              text={`${report.streaks.bingeRecord.track} by ${report.streaks.bingeRecord.artist}, on ${shortDate(report.streaks.bingeRecord.date)}.`}
+              text={`${songTitle(report.streaks.bingeRecord.track)} by ${report.streaks.bingeRecord.artist}, on ${shortDate(report.streaks.bingeRecord.date)}.`}
             />
           )}
           {report.quirks.forgottenObsession && (
             <Moment
               label="The one you dropped"
-              big={report.quirks.forgottenObsession.track}
+              big={songTitle(report.quirks.forgottenObsession.track)}
               text={`${report.quirks.forgottenObsession.earlyPlays} plays early on, then nothing after ${report.quirks.forgottenObsession.lastPlayedMonth}.`}
               tone="dark"
             />
@@ -498,7 +507,7 @@ export function ReportPage({
           {report.quirks.lateNightAnthem && (
             <Moment
               label="After midnight"
-              big={report.quirks.lateNightAnthem.track}
+              big={songTitle(report.quirks.lateNightAnthem.track)}
               text={`Your late-night song, by ${report.quirks.lateNightAnthem.artist}. ${report.quirks.lateNightAnthem.plays} plays between 11 PM and 4 AM.`}
             />
           )}

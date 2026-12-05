@@ -13,6 +13,8 @@ import {
   hourTotals,
   proxied,
   shortDate,
+  songTitle,
+  albumTitle,
 } from "@/lib/format";
 
 /* ------------------------------------------------------------------ */
@@ -465,7 +467,7 @@ function ArtistCard({ report }: { report: WrappedReport }) {
             <b className="display tnum" style={{ fontSize: cq(7) }}>{theirSongs.length}</b>{" "}
             of your top {report.topTracks.length} songs are theirs
             {theirSongs[0] && (
-              <div style={{ opacity: 0.7, marginTop: cq(1.5) }}>Highest: {theirSongs[0].track}</div>
+              <div style={{ opacity: 0.7, marginTop: cq(1.5) }}>Highest: {songTitle(theirSongs[0].track)}</div>
             )}
           </div>
         ) : (
@@ -483,7 +485,7 @@ function ArtistCard({ report }: { report: WrappedReport }) {
             </div>
             {a.topTrack && (
               <div style={{ fontSize: cq(3.6), opacity: 0.7, marginTop: cq(1.5) }}>
-                Most played: {a.topTrack}
+                Most played: {songTitle(a.topTrack)}
               </div>
             )}
           </>
@@ -517,7 +519,7 @@ function SongsCard({ report }: { report: WrappedReport }) {
           className="display-normal line-clamp-2"
           style={{ fontSize: cq(7.2), lineHeight: 1, marginTop: cq(4) }}
         >
-          {first.track}
+          {songTitle(first.track)}
         </div>
         <div className="truncate" style={{ fontSize: cq(3.8), opacity: 0.65, marginTop: cq(1.4) }}>
           {first.artist}
@@ -537,7 +539,7 @@ function SongsCard({ report }: { report: WrappedReport }) {
             <Art src={t.artworkUrl} alt={t.album || t.track} className="aspect-square shrink-0" style={{ width: cq(11) }} />
             <div className="min-w-0 flex-1">
               <div className="truncate font-semibold" style={{ fontSize: cq(4.2) }}>
-                {t.track}
+                {songTitle(t.track)}
               </div>
               <div className="truncate" style={{ fontSize: cq(3.3), opacity: 0.65 }}>
                 {t.artist}
@@ -611,7 +613,7 @@ function AlbumsCard({ report }: { report: WrappedReport }) {
               </span>
             </div>
             <div className="truncate font-semibold" style={{ fontSize: cq(3.8), marginTop: cq(2) }}>
-              {al.album}
+              {albumTitle(al.album)}
             </div>
             <div className="truncate" style={{ fontSize: cq(3.2), opacity: 0.65 }}>
               {al.artist}
@@ -771,11 +773,11 @@ function BigDayCard({ report }: { report: WrappedReport }) {
           <div style={{ fontSize: cq(4.2), lineHeight: 1.3 }}>
             {binge && binge.date === d.date ? (
               <>
-                You played <b>{binge.track}</b> {binge.count} times that day.
+                You played <b>{songTitle(binge.track)}</b> {binge.count} times that day.
               </>
             ) : (
               <>
-                {fmt(d.plays)} songs. The one on repeat: <b>{d.topTrack}</b>.
+                {fmt(d.plays)} songs. The one on repeat: <b>{songTitle(d.topTrack)}</b>.
               </>
             )}
           </div>
@@ -808,7 +810,7 @@ function ObsessionCard({ report }: { report: WrappedReport }) {
           Then nothing.
         </div>
         <div style={{ fontSize: cq(4.2), lineHeight: 1.35, marginTop: cq(3) }}>
-          <b>{o.track}</b> by {o.artist} owned the start of your year. You haven’t played it since {o.lastPlayedMonth}.
+          <b>{songTitle(o.track)}</b> by {o.artist} owned the start of your year. You haven’t played it since {o.lastPlayedMonth}.
         </div>
       </div>
       <Foot report={report} />
@@ -892,7 +894,7 @@ function SummaryCard({ report }: { report: WrappedReport }) {
       <div className="grid min-h-0 flex-1 grid-cols-2" style={{ padding: `${cq(7)} ${cq(7)} ${cq(5)}`, gap: cq(5) }}>
         {[
           ["Top artists", report.topArtists.slice(0, 5).map((a) => a.artist)],
-          ["Top songs", report.topTracks.slice(0, 5).map((t) => t.track)],
+          ["Top songs", report.topTracks.slice(0, 5).map((t) => songTitle(t.track))],
         ].map(([title, items]) => (
           <div key={title as string} className="flex min-w-0 flex-col">
             <Kicker style={{ opacity: 0.6, fontSize: cq(3.2) }}>{title as string}</Kicker>
@@ -918,7 +920,7 @@ function SummaryCard({ report }: { report: WrappedReport }) {
                 className="display line-clamp-2"
                 style={{ fontSize: cq(fitSize(report.topAlbums[0].album, 11, 5.6, 80)), lineHeight: 0.95, color: "#d4ff3a", marginTop: cq(1.5) }}
               >
-                {report.topAlbums[0].album}
+                {albumTitle(report.topAlbums[0].album)}
               </div>
             </div>
           ) : (

@@ -5,9 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, LayoutGrid, Pause, Play, RotateCcw, Share, Volume2, VolumeX, X } from "lucide-react";
 import type { WrappedReport } from "@/lib/types";
-import { CARD_BG, CARD_LABELS, CARD_TINT, StoryCard, getCardIds, storySoundtrack, type CardId } from "@/components/cards/StoryCards";
+import { CARD_BG, CARD_LABELS, CARD_TINT, StoryCard, getCardIds, rankingsOnly, storySoundtrack, type CardId } from "@/components/cards/StoryCards";
 import { useAudioPreview } from "@/components/AudioPreviewContext";
-import { firstName } from "@/lib/format";
+import { firstName, songTitle } from "@/lib/format";
 import { useStorySound } from "./useStorySound";
 
 const DURATION = 7000;
@@ -309,6 +309,23 @@ export function StoryPlayer({
                 </div>
               </div>
 
+              {rankingsOnly(report) && !isSample && (
+                // Sign-in Wrappeds look thin next to a friend's full one; say why, and how to get the rest
+                <div className="mt-8 rounded-[16px] bg-ink p-5 text-paper sm:max-w-[560px]">
+                  <p className="text-[15px] leading-relaxed text-paper/80">
+                    <b className="text-paper">These are Apple Music Replay’s rankings for your whole year.</b> Apple
+                    doesn’t share minutes, months or your biggest day when you sign in. Add Apple’s full history to
+                    see those.
+                  </p>
+                  <Link
+                    href="/start?app=apple"
+                    className="mt-4 inline-flex items-center rounded-full bg-lime px-5 py-3 text-[15px] font-semibold text-ink"
+                  >
+                    Add full history
+                  </Link>
+                </div>
+              )}
+
               <p className="mt-10 text-[15px] font-medium text-ink/70">Tap a card to share it on its own.</p>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6">
                 {ids.map((cid, i) => (
@@ -443,7 +460,7 @@ export function StoryPlayer({
                         ))}
                       </span>
                       <span className="truncate">
-                        <span className="font-medium text-paper">{nowPlaying.title}</span> · {nowPlaying.artist}
+                        <span className="font-medium text-paper">{songTitle(nowPlaying.title)}</span> · {nowPlaying.artist}
                       </span>
                     </motion.p>
                   )}
@@ -485,7 +502,7 @@ export function StoryPlayer({
               <span className="text-paper">Paused</span>
             ) : sound && nowPlaying ? (
               <>
-                <span className="block truncate font-medium text-paper">{nowPlaying.title}</span>
+                <span className="block truncate font-medium text-paper">{songTitle(nowPlaying.title)}</span>
                 <span className="block truncate">{nowPlaying.artist}</span>
               </>
             ) : null}

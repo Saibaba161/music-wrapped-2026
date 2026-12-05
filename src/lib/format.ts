@@ -61,3 +61,23 @@ export function proxied(url?: string, proxy = false): string | undefined {
   if (!url) return undefined;
   return proxy ? `/api/image-proxy?url=${encodeURIComponent(url)}` : url;
 }
+
+/**
+ * "Yeshanagula (From \"The Paradise\")" → "Yeshanagula". Film songs carry the film in the title,
+ * which pushes the song's own name off a phone screen; the cover already shows the film.
+ */
+export function songTitle(title?: string): string {
+  if (!title) return "";
+  const short = title.replace(/\s*[([]\s*from\s+["“][^"”]*["”]\s*[)\]]/gi, "").trim();
+  return short || title;
+}
+
+/** "Jailer 2 (Original Motion Picture Soundtrack)" → "Jailer 2"; "Moon River - Single" → "Moon River". */
+export function albumTitle(title?: string): string {
+  if (!title) return "";
+  const short = title
+    .replace(/\s*[([][^)\]]*(soundtrack|score)[^)\]]*[)\]]/gi, "")
+    .replace(/\s+-\s+(single|ep)$/i, "")
+    .trim();
+  return short || title;
+}
