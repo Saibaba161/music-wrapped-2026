@@ -18,6 +18,11 @@ import {
   Check,
   AlertCircle,
   Plus,
+  CalendarPlus,
+  Laptop,
+  Smartphone,
+  Clock,
+  FolderArchive,
 } from "lucide-react";
 import type {
   ConnectorStatus,
@@ -27,6 +32,7 @@ import type {
 } from "@/lib/types";
 import { parseUploadedFiles } from "@/lib/parsers";
 import { saveReportLocally } from "@/lib/shareCodec";
+import { downloadExportReminder } from "@/lib/calendarReminder";
 import { PlatformBadge } from "./PlatformBadge";
 
 declare global {
@@ -97,12 +103,32 @@ const PLATFORMS: {
   { id: "other", name: "More", dot: "#38BDF8", icon: Upload },
 ];
 
+function StepRow({
+  num,
+  children,
+}: {
+  num: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.07] font-mono text-[10px] font-semibold text-white/85">
+        {num}
+      </span>
+      <div className="min-w-0 flex-1 text-xs leading-relaxed text-white/70">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [status, setStatus] = useState<ConnectorStatus | null>(null);
   const [selected, setSelected] = useState<PlatformChoice>("apple");
+  const [appleMode, setAppleMode] = useState<"mac" | "privacy">("mac");
   const [bundles, setBundles] = useState<SourceBundle[]>([]);
   const [displayName, setDisplayName] = useState("");
   const [scrobbleService, setScrobbleService] = useState<"listenbrainz" | "lastfm">(
@@ -112,6 +138,7 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reminderSaved, setReminderSaved] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/connectors/status")
@@ -150,7 +177,7 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
       const parsed = await parseUploadedFiles(loaded, 2026);
       if (parsed.length === 0) {
         setErrorMsg(
-          "No listening history found in that file. Try your Apple Music Library.xml, Apple Privacy ZIP, Google Takeout, or Spotify history."
+          "We couldn't find listening history in that file. Double-check the steps above — you can drop the .zip without unzipping it."
         );
       } else {
         addBundles(parsed);
@@ -273,7 +300,26 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
     }
   };
 
+  const triggerReminder = (name: string) => {
+    downloadExportReminder(name, 5);
+    setReminderSaved(name);
+    setTimeout(() => setReminderSaved(null), 3000);
+  };
+
   const accent = showcase?.accent || "#FA2D48";
+
+  const expectedFileHint =
+    selected === "apple"
+      ? appleMode === "mac"
+        ? "Library.xml"
+        : "Apple Media Services.zip"
+      : selected === "youtube"
+      ? "takeout-*.zip or watch-history.json / .html"
+      : selected === "spotify"
+      ? "my_spotify_data.zip or Streaming_History_*.json"
+      : "Any .csv or .zip history file";
+
+  const needsFileUpload = selected !== "scrobble";
 
   return (
     <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#050508]">
@@ -316,33 +362,33 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
         </Link>
       </header>
 
-      {/* Main Editorial Stage — True Viewport Proportions */}
-      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 items-center px-6 py-8 lg:px-10 lg:py-12">
-        <div className="grid w-full items-center gap-14 lg:grid-cols-[1.12fr_0.88fr] lg:gap-16">
-          {/* Left: Bold Editorial Copy + Ultra-Clean 1-Step Picker */}
+      {/* Main Editorial Stage */}
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 items-center px-6 py-6 lg:px-10 lg:py-10">
+        <div className="grid w-full items-center gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+          {/* Left: Headline + Guided Platform Export Flow */}
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-xl space-y-10"
+            className="max-w-xl space-y-8"
           >
-            <div className="space-y-5">
+            <div className="space-y-4">
               <h1
                 className="font-serif leading-[0.94] tracking-[-0.03em] text-white"
-                style={{ fontSize: "clamp(3.4rem, 6.8vw, 5.8rem)" }}
+                style={{ fontSize: "clamp(3.2rem, 6.4vw, 5.4rem)" }}
               >
                 Your 2026 in music.{" "}
                 <span className="block italic text-white/60">
                   Every app, one story.
                 </span>
               </h1>
-              <p className="max-w-md text-[15px] leading-relaxed text-white/55 sm:text-base">
-                Combine Apple Music, YouTube Music, Spotify, and more into one shareable year-in-review.
+              <p className="max-w-md text-[15px] leading-relaxed text-white/55">
+                Pick where you listened — we&apos;ll walk you through getting your file in under a minute.
               </p>
             </div>
 
-            {/* Clean Platform Picker + Single Action Bar */}
-            <div className="space-y-4">
+            {/* Platform Selector Pills */}
+            <div className="space-y-3.5">
               <div className="flex flex-wrap gap-2">
                 {PLATFORMS.map((p) => {
                   const Icon = p.icon;
@@ -383,7 +429,7 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
                 className="hidden"
               />
 
-              {/* Sleek Frosted Glass Action Dock */}
+              {/* Guided Frosted Glass Card */}
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -395,170 +441,298 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
                   setDragging(false);
                   handleFiles(e.dataTransfer.files);
                 }}
-                className={`glass-panel rounded-[26px] p-5 transition duration-200 sm:p-6 ${
+                className={`glass-panel rounded-[28px] p-5 transition duration-200 sm:p-6 ${
                   dragging ? "border-[#FA2D48] bg-[#FA2D48]/10" : ""
                 }`}
               >
                 <AnimatePresence mode="wait">
                   <motion.div
-                    key={selected}
+                    key={`${selected}-${appleMode}`}
                     initial={{ opacity: 0, y: 5 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -5 }}
                     transition={{ duration: 0.18 }}
+                    className="space-y-4"
                   >
+                    {/* APPLE MUSIC GUIDED FLOW */}
                     {selected === "apple" && (
-                      <div className="space-y-4">
+                      <>
                         {status?.appleMusicKit.configured && (
                           <button
                             type="button"
                             onClick={handleAppleConnect}
                             disabled={busy !== null}
-                            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FA2D48] py-3.5 text-sm font-semibold text-white shadow-[0_14px_34px_rgba(250,45,72,0.4)] transition hover:brightness-110 disabled:opacity-50"
+                            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FA2D48] py-3 text-sm font-semibold text-white shadow-[0_14px_34px_rgba(250,45,72,0.4)] transition hover:brightness-110 disabled:opacity-50"
                           >
                             {busy === "apple" ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
                               <Apple className="h-4 w-4" />
                             )}
-                            Continue with Apple Music
+                            Continue with Apple Music (Instant)
                           </button>
                         )}
 
-                        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                          <div className="space-y-1">
-                            <p className="text-sm font-medium text-white">
-                              Upload your Apple Music library
-                            </p>
-                            <p className="text-xs leading-relaxed text-white/50">
-                              On Mac: Music → File → Library → Export Library. Or drop your{" "}
+                        {/* Mac vs iPhone/Full History Toggle */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="inline-flex rounded-full border border-white/10 bg-black/40 p-1">
+                            <button
+                              type="button"
+                              onClick={() => setAppleMode("mac")}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                                appleMode === "mac"
+                                  ? "bg-white text-black"
+                                  : "text-white/60 hover:text-white"
+                              }`}
+                            >
+                              <Laptop className="h-3 w-3" />
+                              On Mac · 5 sec
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAppleMode("privacy")}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                                appleMode === "privacy"
+                                  ? "bg-white text-black"
+                                  : "text-white/60 hover:text-white"
+                              }`}
+                            >
+                              <Smartphone className="h-3 w-3" />
+                              iPhone / Full History
+                            </button>
+                          </div>
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] text-white/45">
+                            <Clock className="h-3 w-3" />
+                            {appleMode === "mac" ? "Ready right now" : "Apple emails in ~5 days"}
+                          </span>
+                        </div>
+
+                        {appleMode === "mac" ? (
+                          <div className="space-y-3 pt-1">
+                            <StepRow num={1}>
+                              Open the <strong className="text-white">Music</strong> app on your Mac.
+                            </StepRow>
+                            <StepRow num={2}>
+                              In the top menu bar, click{" "}
+                              <span className="mt-1 inline-flex flex-wrap items-center gap-1 align-middle">
+                                {["File", "Library", "Export Library…"].map((k, i) => (
+                                  <span key={k} className="inline-flex items-center gap-1">
+                                    <kbd className="rounded-md border border-white/15 bg-white/[0.08] px-1.5 py-0.5 font-mono text-[10px] text-white">
+                                      {k}
+                                    </kbd>
+                                    {i < 2 && <span className="text-white/35">›</span>}
+                                  </span>
+                                ))}
+                              </span>
+                            </StepRow>
+                            <StepRow num={3}>
+                              Save <code className="text-white">Library.xml</code> and drop it right below.
+                            </StepRow>
+                          </div>
+                        ) : (
+                          <div className="space-y-3 pt-1">
+                            <StepRow num={1}>
+                              Open{" "}
                               <a
                                 href="https://privacy.apple.com"
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-white/80 underline decoration-white/30 underline-offset-2 hover:text-white"
+                                className="inline-flex items-center gap-1 font-medium text-white underline decoration-white/35 underline-offset-2 hover:decoration-white"
                               >
-                                Apple Privacy ZIP
+                                privacy.apple.com <ArrowUpRight className="h-3 w-3" />
+                              </a>{" "}
+                              → sign in → click{" "}
+                              <strong className="text-white">Request a copy of your data</strong>.
+                            </StepRow>
+                            <StepRow num={2}>
+                              Check <strong className="text-white">only</strong>{" "}
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-white">
+                                Apple Media Services Information
+                              </span>{" "}
+                              and submit.
+                            </StepRow>
+                            <StepRow num={3}>
+                              When Apple emails your download,{" "}
+                              <strong className="text-white">don&apos;t unzip it</strong> — drop the whole{" "}
+                              <code className="text-white">.zip</code> here.
+                            </StepRow>
+
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <a
+                                href="https://privacy.apple.com"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-white/20"
+                              >
+                                Open Apple Privacy
+                                <ArrowUpRight className="h-3 w-3" />
                               </a>
-                              .
-                            </p>
+                              <button
+                                type="button"
+                                onClick={() => triggerReminder("Apple Music")}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.03] px-3.5 py-1.5 text-[11px] text-white/70 transition hover:bg-white/[0.1] hover:text-white"
+                              >
+                                <CalendarPlus className="h-3 w-3" />
+                                {reminderSaved === "Apple Music"
+                                  ? "Calendar reminder downloaded!"
+                                  : "Remind me in 5 days"}
+                              </button>
+                            </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={busy !== null}
-                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
-                          >
-                            {busy === "files" ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Upload className="h-3.5 w-3.5" />
-                            )}
-                            Choose file
-                          </button>
-                        </div>
-                      </div>
+                        )}
+                      </>
                     )}
 
+                    {/* YOUTUBE MUSIC GUIDED FLOW */}
                     {selected === "youtube" && (
-                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                        <div className="space-y-1">
-                          <p className="text-sm font-medium text-white">
-                            Upload your YouTube Music history
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-semibold text-white">
+                            Get your YouTube Music history
                           </p>
-                          <p className="text-xs leading-relaxed text-white/50">
-                            Grab YouTube History from{" "}
-                            <a
-                              href="https://takeout.google.com"
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-white/80 underline decoration-white/30 underline-offset-2 hover:text-white"
-                            >
-                              Google Takeout
-                            </a>{" "}
-                            and drop the ZIP, JSON, or HTML file here.
-                          </p>
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-300">
+                            <Clock className="h-3 w-3" /> Takes ~5 mins
+                          </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={busy !== null}
-                          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
-                        >
-                          {busy === "files" ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Upload className="h-3.5 w-3.5" />
-                          )}
-                          Choose file
-                        </button>
+
+                        <StepRow num={1}>
+                          Click{" "}
+                          <a
+                            href="https://takeout.google.com/settings/takeout/custom/youtube"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-white underline decoration-white/35 underline-offset-2 hover:decoration-white"
+                          >
+                            Open YouTube Takeout <ArrowUpRight className="h-3 w-3" />
+                          </a>{" "}
+                          <span className="text-white/45">(already filtered to YouTube only)</span>.
+                        </StepRow>
+                        <StepRow num={2}>
+                          Click <strong className="text-white">All YouTube data included</strong> → keep only{" "}
+                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-white">
+                            history
+                          </span>{" "}
+                          → click <strong className="text-white">Next step → Create export</strong>.
+                        </StepRow>
+                        <StepRow num={3}>
+                          Download the <code className="text-white">.zip</code> from Google&apos;s email and{" "}
+                          <strong className="text-white">drop the whole .zip below</strong>{" "}
+                          <span className="text-white/45">(both HTML & JSON work!)</span>.
+                        </StepRow>
+
+                        <div className="pt-1">
+                          <a
+                            href="https://takeout.google.com/settings/takeout/custom/youtube"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#FF3B30]/20 border border-[#FF3B30]/35 px-3.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-[#FF3B30]/30"
+                          >
+                            Open YouTube Takeout
+                            <ArrowUpRight className="h-3 w-3" />
+                          </a>
+                        </div>
                       </div>
                     )}
 
+                    {/* SPOTIFY GUIDED FLOW */}
                     {selected === "spotify" && (
-                      <div className="space-y-4">
+                      <div className="space-y-3">
                         {status?.spotifyOAuth.configured && (
                           <a
                             href="/api/spotify/login"
-                            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1ED760] py-3.5 text-sm font-semibold text-black transition hover:brightness-110"
+                            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1ED760] py-3 text-sm font-semibold text-black transition hover:brightness-110"
                           >
                             <Music2 className="h-4 w-4" />
                             Continue with Spotify
                           </a>
                         )}
-                        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                          <div className="space-y-1">
-                            <p className="text-sm font-medium text-white">
-                              Upload your Spotify history
-                            </p>
-                            <p className="text-xs leading-relaxed text-white/50">
-                              Drop the ZIP or JSON files from{" "}
-                              <a
-                                href="https://www.spotify.com/account/privacy/"
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-white/80 underline decoration-white/30 underline-offset-2 hover:text-white"
-                              >
-                                Spotify Privacy
-                              </a>
-                              .
-                            </p>
-                          </div>
+
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-semibold text-white">
+                            Get your Spotify streaming history
+                          </p>
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] text-white/45">
+                            <Clock className="h-3 w-3" /> Spotify emails in ~3–5 days
+                          </span>
+                        </div>
+
+                        <StepRow num={1}>
+                          Open{" "}
+                          <a
+                            href="https://www.spotify.com/account/privacy/"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-white underline decoration-white/35 underline-offset-2 hover:decoration-white"
+                          >
+                            Spotify Privacy Settings <ArrowUpRight className="h-3 w-3" />
+                          </a>{" "}
+                          and scroll to <strong className="text-white">Download your data</strong>.
+                        </StepRow>
+                        <StepRow num={2}>
+                          Check{" "}
+                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-white">
+                            Extended streaming history
+                          </span>{" "}
+                          (or <strong className="text-white">Account data</strong> for faster delivery) and confirm the email.
+                        </StepRow>
+                        <StepRow num={3}>
+                          Drop the <code className="text-white">.zip</code> right below —{" "}
+                          <strong className="text-white">no need to unzip</strong>.
+                        </StepRow>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <a
+                            href="https://www.spotify.com/account/privacy/"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#1ED760]/15 border border-[#1ED760]/35 px-3.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-[#1ED760]/25"
+                          >
+                            Open Spotify Privacy
+                            <ArrowUpRight className="h-3 w-3" />
+                          </a>
                           <button
                             type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={busy !== null}
-                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
+                            onClick={() => triggerReminder("Spotify")}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.03] px-3.5 py-1.5 text-[11px] text-white/70 transition hover:bg-white/[0.1] hover:text-white"
                           >
-                            {busy === "files" ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Upload className="h-3.5 w-3.5" />
-                            )}
-                            Choose file
+                            <CalendarPlus className="h-3 w-3" />
+                            {reminderSaved === "Spotify"
+                              ? "Calendar reminder downloaded!"
+                              : "Remind me in 5 days"}
                           </button>
                         </div>
                       </div>
                     )}
 
+                    {/* LAST.FM / LISTENBRAINZ INSTANT FLOW */}
                     {selected === "scrobble" && (
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-2">
-                          {(["listenbrainz", "lastfm"] as const).map((svc) => (
-                            <button
-                              key={svc}
-                              type="button"
-                              onClick={() => setScrobbleService(svc)}
-                              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                                scrobbleService === svc
-                                  ? "bg-white/15 text-white"
-                                  : "text-white/45 hover:text-white/80"
-                              }`}
-                            >
-                              {svc === "listenbrainz" ? "ListenBrainz" : "Last.fm"}
-                            </button>
-                          ))}
+                      <div className="space-y-3.5">
+                        <div className="flex items-center justify-between">
+                          <div className="inline-flex rounded-full border border-white/10 bg-black/40 p-1">
+                            {(["listenbrainz", "lastfm"] as const).map((svc) => (
+                              <button
+                                key={svc}
+                                type="button"
+                                onClick={() => setScrobbleService(svc)}
+                                className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                                  scrobbleService === svc
+                                    ? "bg-white text-black"
+                                    : "text-white/55 hover:text-white"
+                                }`}
+                              >
+                                {svc === "listenbrainz" ? "ListenBrainz" : "Last.fm"}
+                              </button>
+                            ))}
+                          </div>
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-300">
+                            <Clock className="h-3 w-3" /> Instant · Full 2026
+                          </span>
                         </div>
+
+                        <p className="text-xs leading-relaxed text-white/60">
+                          Already scrobble your music? Type your username to pull your entire 2026 listening history in seconds — no file export needed.
+                        </p>
+
                         <div className="flex gap-2">
                           <input
                             type="text"
@@ -590,29 +764,50 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
                       </div>
                     )}
 
+                    {/* OTHER PLATFORMS GUIDED FLOW */}
                     {selected === "other" && (
-                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                        <div className="space-y-1">
-                          <p className="text-sm font-medium text-white">
-                            Tidal, Deezer, SoundCloud, or CSV
-                          </p>
-                          <p className="text-xs leading-relaxed text-white/50">
-                            Drop any listening history export — we handle the rest.
-                          </p>
+                      <div className="space-y-3">
+                        <p className="text-xs font-semibold text-white">
+                          Tidal, Deezer, SoundCloud, or Local Library
+                        </p>
+                        <StepRow num={1}>
+                          Export your history from <strong className="text-white">Deezer Privacy</strong>,{" "}
+                          <strong className="text-white">Soundiiz</strong>,{" "}
+                          <strong className="text-white">Plex</strong>, or any player as a{" "}
+                          <code className="text-white">.csv</code> or <code className="text-white">.zip</code>.
+                        </StepRow>
+                        <StepRow num={2}>
+                          Drop the file below — we automatically recognize track, artist, album, and play dates.
+                        </StepRow>
+                      </div>
+                    )}
+
+                    {/* Unified Tactile Drop Bar (shown for file-based platforms) */}
+                    {needsFileUpload && (
+                      <div
+                        onClick={() => fileInputRef.current?.click()}
+                        className="mt-2 flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-dashed border-white/20 bg-white/[0.03] px-4 py-3.5 transition hover:border-white/40 hover:bg-white/[0.06]"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.08]">
+                            {busy === "files" ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-white" />
+                            ) : (
+                              <FolderArchive className="h-4 w-4 text-white/80" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-white">
+                              Have your file? Drop it here
+                            </p>
+                            <p className="truncate font-mono text-[10px] text-white/45">
+                              Accepts {expectedFileHint}
+                            </p>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={busy !== null}
-                          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
-                        >
-                          {busy === "files" ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Upload className="h-3.5 w-3.5" />
-                          )}
-                          Choose file
-                        </button>
+                        <span className="shrink-0 rounded-full bg-white px-4 py-1.5 text-[11px] font-semibold text-black">
+                          Browse
+                        </span>
                       </div>
                     )}
                   </motion.div>
@@ -632,6 +827,7 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
                   </div>
                 )}
 
+                {/* Added Platforms + Reveal CTA */}
                 {bundles.length > 0 && (
                   <motion.div
                     initial={{ opacity: 0, y: 6 }}
@@ -665,7 +861,7 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
                         </span>
                       ))}
                       <span className="inline-flex items-center gap-1 text-[11px] text-white/45">
-                        <Plus className="h-3 w-3" /> Add another app above
+                        <Plus className="h-3 w-3" /> Pick another app above to combine
                       </span>
                     </div>
 
@@ -701,7 +897,7 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
               </div>
 
               <p className="px-1 text-[11px] text-white/40">
-                Files stay private in your browser · Combine multiple apps anytime
+                100% private — your files are read in your browser and never stored raw.
               </p>
             </div>
           </motion.div>
@@ -713,7 +909,6 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
             transition={{ duration: 0.7, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
             className="relative mx-auto flex w-full max-w-[420px] items-center justify-center py-6 lg:max-w-[460px]"
           >
-            {/* Floating Back-Left Tilted Album Sleeve */}
             {showcase?.sideCoverLeft && (
               <div className="pointer-events-none absolute -left-8 top-12 hidden h-44 w-44 -rotate-12 overflow-hidden rounded-3xl border border-white/15 opacity-55 shadow-2xl sm:block">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -726,7 +921,6 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
               </div>
             )}
 
-            {/* Floating Back-Right Tilted Album Sleeve */}
             {showcase?.sideCoverRight && (
               <div className="pointer-events-none absolute -right-8 bottom-14 hidden h-44 w-44 rotate-12 overflow-hidden rounded-3xl border border-white/15 opacity-55 shadow-2xl sm:block">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -739,12 +933,10 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
               </div>
             )}
 
-            {/* Main 9:13 Editorial Glass Poster Card */}
             <Link
               href="/w/demo-2026"
               className="glass-card-elevated group relative z-10 block w-full overflow-hidden rounded-[34px] p-5 transition duration-500 hover:-translate-y-1.5 hover:border-white/25 sm:p-6"
             >
-              {/* Soft internal album bleed */}
               {showcase?.heroCover && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -763,7 +955,6 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
                   </span>
                 </div>
 
-                {/* Big Hero Album Cover + Stat Overlay */}
                 <div className="flex items-center gap-4">
                   <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-white/20 shadow-[0_18px_40px_rgba(0,0,0,0.65)] sm:h-28 sm:w-28">
                     {showcase?.heroCover ? (
@@ -790,7 +981,6 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
                   </div>
                 </div>
 
-                {/* Platform Split Bar */}
                 <div className="space-y-2">
                   <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                     <div className="h-full bg-[#FA2D48]" style={{ width: "61%" }} />
@@ -804,7 +994,6 @@ export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
                   </div>
                 </div>
 
-                {/* Real Album-Art Track Rows */}
                 <div className="space-y-2 border-t border-white/10 pt-4">
                   {(
                     showcase?.topTracks ?? [
