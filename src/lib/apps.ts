@@ -40,9 +40,9 @@ export const APPS: AppInfo[] = [
     id: "lastfm",
     name: "Last.fm",
     color: "#d51007",
-    fastest: "Instant, with your username",
-    how: "Type your Last.fm or ListenBrainz username. Works for any app you scrobble from.",
-    wait: "Instant",
+    fastest: "About a minute",
+    how: "Download your scrobbles with a free exporter, or type your ListenBrainz username. Works for any app you scrobble from.",
+    wait: "~1 minute",
   },
   {
     id: "other",

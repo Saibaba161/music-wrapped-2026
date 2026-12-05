@@ -53,3 +53,19 @@ describe("format helpers", () => {
     expect(shortDate("2026-10-14")).toBe("Oct 14");
   });
 });
+
+describe("Last.fm scrobble export", () => {
+  it("reads the lastfm.ghan.nl CSV as Last.fm plays, even though the file is named after the user", async () => {
+    const csv =
+      "uts,utc_time,artist,artist_mbid,album,album_mbid,track,track_mbid\r\n" +
+      '"1780000000","28 May 2026, 20:26","Frank Ocean","","Blonde","","Nights",""\r\n' +
+      '"1780003600","28 May 2026, 21:26","Tame Impala","","Currents","","Let It Happen",""\r\n' +
+      '"1740000000","19 Feb 2025, 21:20","Radiohead","","In Rainbows","","Reckoner",""\r\n';
+    const [bundle] = await parseUploadedFiles([{ name: "alexm.csv", content: csv }], 2026);
+    expect(bundle.platform).toBe("lastfm");
+    expect(bundle.label).toBe("Last.fm scrobbles");
+    expect(bundle.events).toHaveLength(2);
+    expect(bundle.events[0]).toMatchObject({ track: "Nights", artist: "Frank Ocean", album: "Blonde" });
+    expect(bundle.events[0].playedAt).toBe(new Date(1780000000 * 1000).toISOString());
+  });
+});

@@ -27,7 +27,7 @@ Sample Wrapped: `/w/demo-2026`.
 
 ## Optional keys
 
-- `LASTFM_API_KEY` turns on Last.fm usernames (ListenBrainz works without a key).
+- `LASTFM_API_KEY` adds a “type your Last.fm username” option. Last.fm now only issues keys to Pro subscribers, so by default Last.fm users export their scrobbles as a CSV (lastfm.ghan.nl/export) and drop it in. ListenBrainz works without a key.
 - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` turn on “Sign in with Apple Music” (Replay top songs). Check them at `/connect`.
 
 ## Deploying to `wrapped.gdr7.me` (Vercel + Spaceship DNS)

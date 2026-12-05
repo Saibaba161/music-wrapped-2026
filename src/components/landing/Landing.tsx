@@ -319,7 +319,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "I only use an iPhone.",
-    "Ask Apple for your data at privacy.apple.com. It takes a few days, and we’ll remind you. If you use Last.fm, you can start right now with your username.",
+    "Ask Apple for your data at privacy.apple.com. It takes a few days, and we’ll remind you. If you use Last.fm, you can start right now: your scrobbles download in about a minute.",
   ],
   ["Which dates count?", "January 1, 2026 to today. Exports include older years too, but we only count 2026."],
 ];

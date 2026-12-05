@@ -230,16 +230,35 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
           ],
         },
       ];
-    case "lastfm":
-      return [
+    case "lastfm": {
+      const list: Method[] = [
         {
-          id: "lastfm",
+          id: "lastfm-file",
           label: "Last.fm",
-          wait: "Instant",
+          wait: "About a minute",
           gives: "Every scrobble, from any app",
-          kind: "username",
-          steps: [],
-          disabled: status?.lastfm.configured ? undefined : "Coming soon",
+          kind: "file",
+          file: "the .csv file",
+          steps: [
+            {
+              title: "Open the free Last.fm exporter.",
+              body: "It reads your public scrobbles straight from Last.fm. No password, no sign-in.",
+              action: { label: "Open Last.fm exporter", href: "https://lastfm.ghan.nl/export/" },
+            },
+            {
+              title: (
+                <>
+                  Type your Last.fm username. Leave it on <Keys items={["Scrobbles"]} /> and <Keys items={["CSV"]} />.
+                </>
+              ),
+            },
+            {
+              title: "Click Export and wait for the download.",
+              body: "About a minute for most people. Big libraries take a little longer. Keep the tab open.",
+            },
+            { title: "Drop the .csv file here." },
+          ],
+          note: "If the exporter can’t find you, check that “Hide recent listening information” is off in your Last.fm privacy settings.",
         },
         {
           id: "listenbrainz",
@@ -249,7 +268,19 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
           kind: "username",
           steps: [],
         },
-      ].sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled))) as Method[];
+      ];
+      if (status?.lastfm.configured) {
+        list.unshift({
+          id: "lastfm",
+          label: "Last.fm username",
+          wait: "Instant",
+          gives: "Every scrobble, from any app",
+          kind: "username",
+          steps: [],
+        });
+      }
+      return list;
+    }
     default:
       return [
         {
@@ -639,7 +670,7 @@ export function StartFlow({
               {/* Left: instructions */}
               <section>
                 <h1 className="display text-[48px] sm:text-[76px]">
-                  {current === "lastfm" ? "Type your username." : `Get your ${appInfo.name} history.`}
+                  {current === "lastfm" ? "Get your scrobbles." : `Get your ${appInfo.name} history.`}
                 </h1>
 
                 {methods.length > 1 && (

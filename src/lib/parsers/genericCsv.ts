@@ -46,7 +46,10 @@ export function parseGenericCsv(
   const yearEvents: PlayEvent[] = [];
   const warnings: string[] = [];
 
-  let detectedPlatform: MusicPlatform = detectPlatformName("", fileName);
+  // Last.fm scrobble exports (lastfm.ghan.nl/export) are named after the username, so spot them by header.
+  const header = (parsed.meta.fields ?? []).map((f) => f.toLowerCase().trim());
+  const isLastfmExport = header.includes("uts") && header.includes("artist_mbid") && header.includes("track_mbid");
+  let detectedPlatform: MusicPlatform = isLastfmExport ? "lastfm" : detectPlatformName("", fileName);
 
   for (const row of parsed.data) {
     const track = normalizeText(
@@ -139,7 +142,7 @@ export function parseGenericCsv(
   return {
     id: `csv-${Date.now()}`,
     platform: detectedPlatform,
-    label: `Imported CSV (${fileName})`,
+    label: isLastfmExport ? "Last.fm scrobbles" : `Imported CSV (${fileName})`,
     ingestionMethod: "generic_csv",
     events: finalEvents,
     rawCount: parsed.data.length,
