@@ -16,6 +16,8 @@ interface ItunesResult {
 const norm = (v?: string) =>
   (v ?? "").toLowerCase().normalize("NFKD").replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]+/g, "");
 
+// Versions of a song that aren't the one you played, unless you asked for them by name
+const VARIANT = /lo-?fi|\bflip\b|mash-?up|slowed|reverb|sped up|nightcore|\b8d\b|\bremix\b|reprise|unplugged|jhankar|bass boosted/i;
 const KNOCKOFF = /tribute|karaoke|lullab|made famous|in the style|instrumental|piano version|cover version|8-bit|string quartet|vitamin string|rockabye/i;
 
 /** iTunes ranks tribute and karaoke albums highly; score results so the real release wins. */
@@ -38,14 +40,20 @@ function pickBestItunes(
     else if (ra.includes(a) || a.includes(ra)) score += 1.5;
     const rn = norm(name);
     if (rn === t) score += 3;
-    else if (rn.includes(t)) score += 1;
+    else if (rn && (rn.includes(t) || t.includes(rn))) score += 1;
+    // Same artist, different record: "Moon River" is not "Blonde", so skip it
+    else return;
     if (KNOCKOFF.test(`${r.collectionName ?? ""} ${r.artistName ?? ""} ${r.trackName ?? ""}`)) score -= 8;
+    // "Kesariya (Lo-Fi Flip)" reads as "Kesariya" once brackets go, so name the variant and mark it down
+    const variant = `${name ?? ""} ${kind === "song" ? "" : r.collectionName ?? ""}`.match(VARIANT)?.[0];
+    if (variant && !new RegExp(variant.replace(/[-]/g, "-?"), "i").test(title)) score -= 3;
     if (score > bestScore) {
       bestScore = score;
       best = r;
     }
   });
-  return best;
+  // Neither the artist nor the title really matched: no cover beats a stranger's
+  return bestScore >= 2.5 ? best : undefined;
 }
 
 /** "Sushin Shyam, Arivu & Vaasi" → "Sushin Shyam" */
@@ -122,7 +130,7 @@ async function lookupTrackMetadata(
   artist: string,
   track: string
 ): Promise<ArtworkCacheEntry> {
-  const cacheKey = `track3::${artist.toLowerCase().trim()}::${track.toLowerCase().trim()}`;
+  const cacheKey = `track5::${artist.toLowerCase().trim()}::${track.toLowerCase().trim()}`;
   const cached = await getCachedArtwork(cacheKey);
   // Refresh cache if older record lacked previewUrl
   if (cached && cached.previewUrl) return cached;
@@ -179,7 +187,7 @@ async function lookupAlbumMetadata(
   artist: string,
   album: string
 ): Promise<ArtworkCacheEntry> {
-  const cacheKey = `album3::${artist.toLowerCase().trim()}::${album.toLowerCase().trim()}`;
+  const cacheKey = `album5::${artist.toLowerCase().trim()}::${album.toLowerCase().trim()}`;
   const cached = await getCachedArtwork(cacheKey);
   if (cached && cached.artworkUrl) return cached;
 
@@ -226,7 +234,7 @@ async function lookupAlbumMetadata(
 }
 
 async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> {
-  const cacheKey = `artist3::${artist.toLowerCase().trim()}`;
+  const cacheKey = `artist5::${artist.toLowerCase().trim()}`;
   const cached = await getCachedArtwork(cacheKey);
   if (cached && cached.artworkUrl && cached.previewUrl) return cached;
 
@@ -361,6 +369,12 @@ export async function enrichWrappedReport(
     if (alb.artworkUrl) continue;
     const t = cloned.topTracks.find((x) => x.artworkUrl && x.album && norm(x.album) === norm(alb.album));
     if (t) alb.artworkUrl = t.artworkUrl;
+  }
+  // And songs the search missed can wear their album's cover
+  for (const t of cloned.topTracks) {
+    if (t.artworkUrl || !t.album) continue;
+    const same = (x: { album?: string; artworkUrl?: string }) => x.artworkUrl && x.album && norm(x.album) === norm(t.album);
+    t.artworkUrl = (cloned.topAlbums.find(same) ?? cloned.topTracks.find(same))?.artworkUrl;
   }
 
   // Each artist's preview is one of their own top songs ("A & B" credits count for A)

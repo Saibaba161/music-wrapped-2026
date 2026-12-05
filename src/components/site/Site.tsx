@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export function Logo({ tone = "ink" }: { tone?: "ink" | "paper" }) {
   const fg = tone === "ink" ? "#0d0d0f" : "#f5f3ee";
   return (
-    <Link href="/" className="group flex items-center gap-2" aria-label="Wrapped ’26 home">
+    <Link href="/" className="group -my-2 flex min-h-11 items-center gap-2 py-2" aria-label="Wrapped ’26 home">
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden className="transition-transform duration-500 group-hover:rotate-180">
         <circle cx="13" cy="13" r="12.5" fill={fg} />
         <circle cx="13" cy="13" r="8.5" fill="none" stroke={tone === "ink" ? "#f5f3ee" : "#0d0d0f"} strokeOpacity=".28" />
@@ -46,11 +46,11 @@ export function SiteFooter() {
     <footer className="border-t border-line">
       <div className="mx-auto flex max-w-[1240px] flex-col gap-6 px-4 py-10 text-[13px] text-ink/60 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <Logo />
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <Link href="/start" className="hover:text-ink">
+        <div className="-my-2 flex flex-wrap gap-x-6">
+          <Link href="/start" className="inline-flex min-h-11 items-center hover:text-ink">
             Make yours
           </Link>
-          <a href="/#privacy" className="hover:text-ink">
+          <a href="/#privacy" className="inline-flex min-h-11 items-center hover:text-ink">
             Privacy
           </a>
         </div>

@@ -12,3 +12,7 @@ data/
 *.p8
 .vercel
 .env*.local
+
+# Screenshot checks (pnpm screens)
+.screens/
+.screens-run.log

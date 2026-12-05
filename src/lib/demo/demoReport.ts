@@ -5,7 +5,7 @@ import { enrichWrappedReport } from "../enrichment/artwork";
 import { generateDemoSourceBundles, generateFriendDemoSourceBundles } from "./sampleData";
 
 /** Bump whenever the sample generator changes so cached sample reports are rebuilt. */
-export const DEMO_VERSION = 6;
+export const DEMO_VERSION = 9;
 
 export const DEMO_SLUGS = ["demo-2026", "maya-2026"] as const;
 

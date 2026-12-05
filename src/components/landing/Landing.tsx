@@ -44,6 +44,8 @@ function HeroDeck({ report }: { report: WrappedReport }) {
               key={id}
               role="button"
               tabIndex={pos === 0 ? 0 : -1}
+              // Only the front card is really there; the ones behind are scenery
+              aria-hidden={pos !== 0}
               aria-label={`Next card (${CARD_LABELS[id]})`}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") setActive((a) => (a + 1) % n);
@@ -70,15 +72,18 @@ function HeroDeck({ report }: { report: WrappedReport }) {
           );
         })}
       </div>
-      <div className="mt-6 flex items-center justify-center gap-1.5">
+      <div className="mt-3 flex items-center justify-center">
         {deck.map((id, i) => (
+          // A thumb-sized button around each small dot
           <button
             key={id}
             type="button"
             aria-label={`Show ${CARD_LABELS[id]}`}
             onClick={() => setActive(i)}
-            className={`h-1.5 rounded-full transition-all ${i === active ? "w-6 bg-ink" : "w-1.5 bg-ink/25"}`}
-          />
+            className="flex h-9 min-w-8 items-center justify-center px-[3px]"
+          >
+            <span className={`h-1.5 rounded-full transition-all ${i === active ? "w-6 bg-ink" : "w-1.5 bg-ink/25"}`} />
+          </button>
         ))}
       </div>
     </div>
@@ -277,11 +282,12 @@ function FaqSection() {
 
 export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
   return (
-    <div className="min-h-screen">
+    // Clip, not hidden: the hero's fanned cards may lean past the edge, and the sticky nav still works
+    <div className="min-h-screen overflow-x-clip">
       <SiteNav />
 
       {/* Hero */}
-      <section className="mx-auto grid max-w-[1240px] items-center gap-14 px-4 pb-20 pt-10 sm:px-6 sm:pt-16 lg:grid-cols-[1.25fr_1fr] lg:gap-10 lg:pb-28">
+      <section className="mx-auto grid max-w-[1240px] items-center gap-14 px-4 pb-20 pt-10 max-xl:overflow-x-clip sm:px-6 sm:pt-16 lg:grid-cols-[1.25fr_1fr] lg:gap-10 lg:pb-28">
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-ink/60">
             {APPS.slice(0, 4).map((a) => (

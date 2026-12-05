@@ -375,6 +375,7 @@ export function StoryPlayer({
                   heldRef.current = false;
                 }}
                 style={{ touchAction: "pan-y", background: CARD_BG[id], transition: "background-color .35s" }}
+                data-card={id}
               >
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.div
