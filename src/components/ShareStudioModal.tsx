@@ -416,17 +416,17 @@ export function ShareStudioModal({
         <div className="space-y-6">
           <div>
             <p className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">
-              <Sparkles className="h-3.5 w-3.5" /> Share Studio
+              <Sparkles className="h-3.5 w-3.5" /> Share your {report.year}
             </p>
             <h2 className="mt-1 font-serif text-3xl text-white">
-              Publish & Export Card
+              Save card or send link
             </h2>
           </div>
 
           {/* Public Link Section */}
           <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
             <label className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-white/55">
-              <Link2 className="h-3.5 w-3.5" /> Shareable Public Profile Link
+              <Link2 className="h-3.5 w-3.5" /> Your link
             </label>
 
             {slug ? (
@@ -458,7 +458,7 @@ export function ShareStudioModal({
                 type="text"
                 value={customSlug}
                 onChange={(e) => setCustomSlug(e.target.value)}
-                placeholder="Custom slug (e.g. giridhar-2026)"
+                placeholder="Personalize link (e.g. yourname)"
                 className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-white/35 outline-none focus:border-white/30"
               />
               <button
@@ -469,7 +469,7 @@ export function ShareStudioModal({
                 {publishing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  "Save Link"
+                  "Update"
                 )}
               </button>
             </div>
@@ -478,12 +478,12 @@ export function ShareStudioModal({
           {/* Card Format */}
           <div className="space-y-2.5">
             <p className="font-mono text-[11px] uppercase tracking-wider text-white/50">
-              Card Format
+              Format
             </p>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { id: "story", label: "9:16 Story (1080×1920)" },
-                { id: "square", label: "1:1 Poster (1080×1080)" },
+                { id: "story", label: "Story (9:16)" },
+                { id: "square", label: "Post (1:1)" },
               ].map((opt) => (
                 <button
                   key={opt.id}
@@ -503,7 +503,7 @@ export function ShareStudioModal({
           {/* Theme Picker */}
           <div className="space-y-2.5">
             <p className="font-mono text-[11px] uppercase tracking-wider text-white/50">
-              Editorial Glass Theme
+              Style
             </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {(["adaptive", "obsidian", "crimson", "midnight"] as CardTheme[]).map(
@@ -537,7 +537,7 @@ export function ShareStudioModal({
             className="flex w-full items-center justify-center gap-2 rounded-full bg-white py-3.5 text-sm font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
           >
             <Download className="h-4 w-4" />
-            Download High-Res PNG
+            Save Image
           </button>
         </div>
 
@@ -551,7 +551,7 @@ export function ShareStudioModal({
           />
           {rendering && (
             <p className="mt-2 font-mono text-[11px] text-white/45">
-              Rendering 1080p card with artwork...
+              Updating preview...
             </p>
           )}
         </div>

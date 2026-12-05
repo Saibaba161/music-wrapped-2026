@@ -78,10 +78,10 @@ export function ClientWrappedFallback({
       <div className="glass-panel max-w-md rounded-[28px] p-8">
         <Disc3 className="mx-auto h-8 w-8 text-[#FA2D48]" />
         <h1 className="mt-4 font-serif text-3xl text-white">
-          Wrapped profile not found
+          Wrapped link not found
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-white/60">
-          This link may have expired on a stateless serverless container or hasn&apos;t been published yet. Generate your own 2026 Wrapped or preview the multi-platform demo.
+          We couldn&apos;t find this 2026 Wrapped. Create your own in seconds or explore an example.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
@@ -89,13 +89,13 @@ export function ClientWrappedFallback({
             className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Create Your Wrapped
+            Make yours
           </Link>
           <Link
             href="/w/demo-2026"
             className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-xs font-medium text-white transition hover:bg-white/15"
           >
-            Open 2026 Demo
+            See an example
           </Link>
         </div>
       </div>

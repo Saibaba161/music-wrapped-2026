@@ -3,31 +3,31 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Disc3,
   Upload,
-  Sparkles,
   Apple,
-  Radio,
+  Youtube,
   Music2,
+  Radio,
   ArrowRight,
-  Trash2,
+  ArrowUpRight,
+  X,
   Loader2,
-  CheckCircle2,
+  Check,
   AlertCircle,
-  BookOpen,
-  ShieldCheck,
-  Layers,
-  ExternalLink,
-  KeyRound,
-  Users,
+  Plus,
 } from "lucide-react";
-import type { ConnectorStatus, SourceBundle, WrappedReport } from "@/lib/types";
+import type {
+  ConnectorStatus,
+  MusicPlatform,
+  SourceBundle,
+  WrappedReport,
+} from "@/lib/types";
 import { parseUploadedFiles } from "@/lib/parsers";
 import { saveReportLocally } from "@/lib/shareCodec";
 import { PlatformBadge } from "./PlatformBadge";
-import { ExportGuideDrawer } from "./ExportGuideDrawer";
 
 declare global {
   interface Window {
@@ -35,21 +35,29 @@ declare global {
       configure: (opts: {
         developerToken: string;
         app: { name: string; build: string };
-      }) => Promise<{ authorize: () => Promise<string> }> | { authorize: () => Promise<string> };
+      }) =>
+        | Promise<{ authorize: () => Promise<string> }>
+        | { authorize: () => Promise<string> };
       getInstance: () => { authorize: () => Promise<string> };
     };
   }
 }
 
-interface RecentReportCard {
-  slug: string;
-  displayName: string;
-  year: number;
-  views: number;
-  topArtist?: string;
-  totalMinutes?: number;
-  platforms: string[];
+export interface ShowcaseData {
+  heroCover?: string;
+  sideCoverLeft?: string;
+  sideCoverRight?: string;
+  totalMinutes: number;
+  accent: string;
+  topTracks: {
+    title: string;
+    artist: string;
+    artworkUrl?: string;
+    platform: MusicPlatform;
+  }[];
 }
+
+type PlatformChoice = "apple" | "youtube" | "spotify" | "scrobble" | "other";
 
 function loadMusicKitScript(): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -63,7 +71,7 @@ function loadMusicKitScript(): Promise<void> {
     if (existing) {
       existing.addEventListener("load", () => resolve());
       existing.addEventListener("error", () =>
-        reject(new Error("Failed to load Apple MusicKit JS"))
+        reject(new Error("Could not load Apple Music."))
       );
       return;
     }
@@ -71,41 +79,44 @@ function loadMusicKitScript(): Promise<void> {
     script.src = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Failed to load Apple MusicKit JS"));
+    script.onerror = () => reject(new Error("Could not load Apple Music."));
     document.head.appendChild(script);
   });
 }
 
-export function IngestionHub() {
+const PLATFORMS: {
+  id: PlatformChoice;
+  name: string;
+  dot: string;
+  icon: typeof Apple;
+}[] = [
+  { id: "apple", name: "Apple Music", dot: "#FA2D48", icon: Apple },
+  { id: "youtube", name: "YouTube Music", dot: "#FF3B30", icon: Youtube },
+  { id: "spotify", name: "Spotify", dot: "#1ED760", icon: Music2 },
+  { id: "scrobble", name: "Last.fm / LB", dot: "#EB743B", icon: Radio },
+  { id: "other", name: "More", dot: "#38BDF8", icon: Upload },
+];
+
+export function IngestionHub({ showcase }: { showcase?: ShowcaseData }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [status, setStatus] = useState<ConnectorStatus | null>(null);
-  const [recentReports, setRecentReports] = useState<RecentReportCard[]>([]);
+  const [selected, setSelected] = useState<PlatformChoice>("apple");
   const [bundles, setBundles] = useState<SourceBundle[]>([]);
   const [displayName, setDisplayName] = useState("");
-  const [lbUsername, setLbUsername] = useState("");
-  const [lastfmUsername, setLastfmUsername] = useState("");
+  const [scrobbleService, setScrobbleService] = useState<"listenbrainz" | "lastfm">(
+    "listenbrainz"
+  );
+  const [username, setUsername] = useState("");
   const [dragging, setDragging] = useState(false);
-
-  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [guideOpen, setGuideOpen] = useState(false);
-  const [guideTab, setGuideTab] = useState<
-    "apple_live" | "apple_export" | "youtube" | "spotify" | "scrobble"
-  >("apple_live");
 
   useEffect(() => {
     fetch("/api/connectors/status")
       .then((r) => r.json())
       .then((d: ConnectorStatus) => setStatus(d))
-      .catch(() => null);
-
-    fetch("/api/wrapped/recent")
-      .then((r) => r.json())
-      .then((d: { reports?: RecentReportCard[] }) =>
-        setRecentReports(d.reports ?? [])
-      )
       .catch(() => null);
   }, []);
 
@@ -113,14 +124,11 @@ export function IngestionHub() {
     setBundles((prev) => {
       const next = [...prev];
       for (const b of incoming) {
-        const existingIdx = next.findIndex(
+        const idx = next.findIndex(
           (x) => x.platform === b.platform && x.ingestionMethod === b.ingestionMethod
         );
-        if (existingIdx >= 0) {
-          next[existingIdx] = b;
-        } else {
-          next.push(b);
-        }
+        if (idx >= 0) next[idx] = b;
+        else next.push(b);
       }
       return next;
     });
@@ -131,7 +139,7 @@ export function IngestionHub() {
     if (files.length === 0) return;
 
     setErrorMsg(null);
-    setBusyAction("parsing");
+    setBusy("files");
     try {
       const loaded = await Promise.all(
         files.map(async (f) => ({
@@ -142,29 +150,21 @@ export function IngestionHub() {
       const parsed = await parseUploadedFiles(loaded, 2026);
       if (parsed.length === 0) {
         setErrorMsg(
-          "No recognized music history found in those files. Check the Export Guide for supported Apple Music, YouTube Music, Spotify, and CSV formats."
+          "No listening history found in that file. Try your Apple Music Library.xml, Apple Privacy ZIP, Google Takeout, or Spotify history."
         );
       } else {
         addBundles(parsed);
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to parse uploaded files."
-      );
+      setErrorMsg(err instanceof Error ? err.message : "Could not read that file.");
     } finally {
-      setBusyAction(null);
+      setBusy(null);
     }
   };
 
-  const handleConnectAppleMusic = async () => {
+  const handleAppleConnect = async () => {
     setErrorMsg(null);
-    if (status && !status.appleMusicKit.configured) {
-      setGuideTab("apple_live");
-      setGuideOpen(true);
-      return;
-    }
-
-    setBusyAction("apple");
+    setBusy("apple");
     try {
       const tokenRes = await fetch("/api/apple/token");
       const tokenData = (await tokenRes.json()) as {
@@ -172,15 +172,11 @@ export function IngestionHub() {
         error?: string;
       };
       if (!tokenRes.ok || !tokenData.developerToken) {
-        setGuideTab("apple_live");
-        setGuideOpen(true);
-        throw new Error(tokenData.error || "Apple MusicKit is not configured yet.");
+        throw new Error("Apple Music sign-in isn't enabled yet.");
       }
 
       await loadMusicKitScript();
-      if (!window.MusicKit) {
-        throw new Error("Apple MusicKit JS failed to initialize.");
-      }
+      if (!window.MusicKit) throw new Error("Apple Music failed to start.");
 
       const instance = await window.MusicKit.configure({
         developerToken: tokenData.developerToken,
@@ -188,9 +184,7 @@ export function IngestionHub() {
       });
 
       const musicUserToken = await instance.authorize();
-      if (!musicUserToken) {
-        throw new Error("Apple Music authorization was cancelled.");
-      }
+      if (!musicUserToken) throw new Error("Sign-in cancelled.");
 
       const syncRes = await fetch("/api/apple/sync", {
         method: "POST",
@@ -201,80 +195,58 @@ export function IngestionHub() {
         bundle?: SourceBundle;
         error?: string;
       };
-
       if (!syncRes.ok || !syncData.bundle) {
-        throw new Error(syncData.error || "Failed to fetch Apple Music Replay data.");
+        throw new Error(syncData.error || "Could not load Apple Music history.");
       }
-
       addBundles([syncData.bundle]);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Apple Music connection failed."
       );
     } finally {
-      setBusyAction(null);
+      setBusy(null);
     }
   };
 
-  const handleConnectListenBrainz = async () => {
-    if (!lbUsername.trim()) return;
+  const handleScrobbleConnect = async () => {
+    if (!username.trim()) return;
     setErrorMsg(null);
-    setBusyAction("listenbrainz");
+    setBusy("scrobble");
     try {
-      const res = await fetch("/api/connectors/listenbrainz", {
+      const endpoint =
+        scrobbleService === "lastfm"
+          ? "/api/connectors/lastfm"
+          : "/api/connectors/listenbrainz";
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: lbUsername.trim(), year: 2026 }),
+        body: JSON.stringify({ username: username.trim(), year: 2026 }),
       });
       const data = (await res.json()) as { bundle?: SourceBundle; error?: string };
       if (!res.ok || !data.bundle) {
-        throw new Error(data.error || "ListenBrainz lookup failed.");
+        throw new Error(data.error || "Username not found.");
       }
       addBundles([data.bundle]);
-      if (!displayName) setDisplayName(lbUsername.trim());
-      setLbUsername("");
+      if (!displayName) setDisplayName(username.trim());
+      setUsername("");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "ListenBrainz sync failed.");
+      setErrorMsg(err instanceof Error ? err.message : "Couldn't sync username.");
     } finally {
-      setBusyAction(null);
+      setBusy(null);
     }
   };
 
-  const handleConnectLastFm = async () => {
-    if (!lastfmUsername.trim()) return;
+  const handleGenerate = async () => {
+    if (bundles.length === 0) return;
     setErrorMsg(null);
-    setBusyAction("lastfm");
-    try {
-      const res = await fetch("/api/connectors/lastfm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: lastfmUsername.trim(), year: 2026 }),
-      });
-      const data = (await res.json()) as { bundle?: SourceBundle; error?: string };
-      if (!res.ok || !data.bundle) {
-        throw new Error(data.error || "Last.fm lookup failed.");
-      }
-      addBundles([data.bundle]);
-      if (!displayName) setDisplayName(lastfmUsername.trim());
-      setLastfmUsername("");
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Last.fm sync failed.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleGenerate = async (demo = false) => {
-    setErrorMsg(null);
-    setBusyAction(demo ? "demo" : "generate");
+    setBusy("generate");
     try {
       const res = await fetch("/api/wrapped/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          demo,
-          bundles: demo ? undefined : bundles,
-          displayName: demo ? "Alex Mercer" : displayName.trim() || "Your 2026",
+          bundles,
+          displayName: displayName.trim() || "Your 2026",
           year: 2026,
           publish: true,
           timezoneOffsetMinutes:
@@ -287,7 +259,7 @@ export function IngestionHub() {
         error?: string;
       };
       if (!res.ok || !data.slug) {
-        throw new Error(data.error || "Failed to generate Wrapped report.");
+        throw new Error(data.error || "Could not build your Wrapped.");
       }
       if (data.report) {
         saveReportLocally(data.slug, data.report);
@@ -295,347 +267,123 @@ export function IngestionHub() {
       router.push(`/w/${data.slug}`);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Could not generate Wrapped."
+        err instanceof Error ? err.message : "Could not build your Wrapped."
       );
-      setBusyAction(null);
+      setBusy(null);
     }
   };
 
-  const handleLoadSampleFixtures = async () => {
-    setErrorMsg(null);
-    setBusyAction("parsing");
-    try {
-      const specs = [
-        { url: "/api/fixtures/apple-xml", name: "Library.xml" },
-        { url: "/api/fixtures/yt-json", name: "watch-history.json" },
-        { url: "/api/fixtures/spotify-json", name: "Streaming_History_Audio_2026.json" },
-      ];
-      const loaded = await Promise.all(
-        specs.map(async (s) => {
-          const r = await fetch(s.url);
-          return { name: s.name, content: await r.arrayBuffer() };
-        })
-      );
-      const parsed = await parseUploadedFiles(loaded, 2026);
-      addBundles(parsed);
-      if (!displayName) setDisplayName("Sample Mix");
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to load sample export files."
-      );
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const totalQueuedPlays = bundles.reduce(
-    (sum, b) =>
-      sum +
-      (b.events.reduce((s, e) => s + (e.playCount ?? 1), 0) ||
-        b.summary?.topSongs.length ||
-        0),
-    0
-  );
+  const accent = showcase?.accent || "#FA2D48";
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#07070A] pb-24">
-      {/* Ambient Editorial Glow */}
-      <div className="pointer-events-none fixed inset-0">
+    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#050508]">
+      {/* Full-Bleed Ambient Album-Art Backdrop */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        {showcase?.heroCover && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={showcase.heroCover}
+            alt=""
+            className="absolute -right-24 top-0 h-[85vh] w-[70vw] scale-125 object-cover opacity-[0.16] blur-[150px] saturate-150"
+          />
+        )}
         <div
-          className="absolute -left-24 -top-24 h-[520px] w-[520px] rounded-full opacity-35 blur-[140px]"
-          style={{ background: "radial-gradient(circle, #FA2D48 0%, transparent 70%)" }}
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse 55% 45% at 75% 32%, ${accent}28, transparent 70%), radial-gradient(ellipse 45% 45% at 15% 15%, rgba(250,45,72,0.14), transparent 70%)`,
+          }}
         />
-        <div
-          className="absolute right-0 top-1/4 h-[480px] w-[480px] rounded-full opacity-20 blur-[140px]"
-          style={{ background: "radial-gradient(circle, #38BDF8 0%, transparent 70%)" }}
-        />
-        <div className="editorial-grain absolute inset-0 opacity-60" />
+        <div className="editorial-grain absolute inset-0 opacity-45" />
       </div>
 
-      {/* Top Navigation */}
-      <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-5 py-6">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/10 shadow-[0_0_24px_rgba(250,45,72,0.35)]">
+      {/* Minimal Floating Header */}
+      <header className="relative z-20 mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-7 lg:px-10">
+        <Link href="/" className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.08]">
             <Disc3 className="h-4 w-4 text-white" />
           </span>
           <span className="font-serif text-xl tracking-wide text-white">
-            Wrapped <span className="italic text-white/60">2026</span>
+            Wrapped <span className="italic text-white/55">&apos;26</span>
           </span>
-        </div>
+        </Link>
 
-        <div className="flex items-center gap-2.5">
-          <Link
-            href="/connect"
-            className="hidden items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white/80 backdrop-blur-xl transition hover:bg-white/[0.1] hover:text-white md:inline-flex"
-          >
-            <KeyRound className="h-3.5 w-3.5 text-[#FA2D48]" />
-            Apple Dev Studio
-          </Link>
-          <Link
-            href="/compare/demo-2026/maya-2026"
-            className="hidden items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white/80 backdrop-blur-xl transition hover:bg-white/[0.1] hover:text-white sm:inline-flex"
-          >
-            <Users className="h-3.5 w-3.5" />
-            Blend Demo
-          </Link>
-          <button
-            onClick={() => {
-              setGuideTab("apple_live");
-              setGuideOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-medium text-white/80 backdrop-blur-xl transition hover:bg-white/[0.1] hover:text-white"
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            Export Guide
-          </button>
-          <button
-            onClick={() => handleGenerate(true)}
-            disabled={busyAction !== null}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
-          >
-            {busyAction === "demo" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-            Live Demo
-          </button>
-        </div>
+        <Link
+          href="/w/demo-2026"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-medium text-white/80 backdrop-blur-xl transition hover:border-white/25 hover:bg-white/[0.1] hover:text-white"
+        >
+          See an example
+          <ArrowUpRight className="h-3.5 w-3.5" />
+        </Link>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl space-y-12 px-5 pt-6">
-        {/* Hero Section */}
-        <motion.section
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55 }}
-          className="mx-auto max-w-3xl text-center"
-        >
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-xs text-white/75 backdrop-blur-xl">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FA2D48] shadow-[0_0_8px_#FA2D48]" />
-            Apple Music · YouTube Music · Spotify · Last.fm · ListenBrainz
-          </div>
-
-          <h1 className="mt-6 font-serif text-5xl leading-[1.02] tracking-tight text-white sm:text-7xl">
-            Every platform you listen on.{" "}
-            <span className="italic text-white/75">One 2026 Wrapped.</span>
-          </h1>
-
-          <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-white/65 sm:text-base">
-            Connect Apple Music live via MusicKit Replay, pull ListenBrainz or Last.fm, or drop exports from Apple Music, YouTube Music, and Spotify — merged into one dark album-art glass story with a shareable public link.
-          </p>
-
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <button
-              onClick={() => handleGenerate(true)}
-              disabled={busyAction !== null}
-              className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-black shadow-[0_10px_40px_rgba(255,255,255,0.2)] transition hover:bg-white/90 disabled:opacity-50"
-            >
-              {busyAction === "demo" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
-              Launch 2026 Multi-Platform Demo
-            </button>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-6 py-3 text-sm font-medium text-white backdrop-blur-xl transition hover:bg-white/[0.12]"
-            >
-              <Upload className="h-4 w-4" />
-              Drop Export Files
-            </button>
-          </div>
-        </motion.section>
-
-        {/* Error Alert */}
-        {errorMsg && (
-          <div className="mx-auto flex max-w-4xl items-start gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-5 py-4 text-sm text-rose-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-            <p className="flex-1">{errorMsg}</p>
-            <button
-              onClick={() => setErrorMsg(null)}
-              className="text-xs text-rose-300 underline"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Main 2-Column Ingestion Studio */}
-        <section className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-          {/* Left: Drop-Any-Export Vault + Live Connectors */}
-          <div className="space-y-6">
-            {/* Tier 1: Live Connectors */}
-            <div className="glass-panel rounded-[28px] p-6 sm:p-7">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">
-                    Tier 1 · Instant Live Connect
-                  </p>
-                  <h2 className="mt-1 font-serif text-2xl text-white">
-                    Connect your accounts directly
-                  </h2>
-                </div>
-              </div>
-
-              <div className="mt-5 space-y-3">
-                {/* Apple MusicKit Live Card */}
-                <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:flex-row sm:items-center">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <Apple className="h-4 w-4 text-[#FA2D48]" />
-                      <span className="text-sm font-semibold text-white">
-                        Apple Music (MusicKit Replay)
-                      </span>
-                      {status?.appleMusicKit.configured ? (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                          READY
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] text-amber-300">
-                          NEEDS .P8 KEY
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-white/55">
-                      Pulls official 2026 Replay top songs, artists, albums & recent plays via{" "}
-                      <code className="text-white/75">/v1/me/music-summaries</code>.
-                    </p>
-                  </div>
-                  <button
-                    onClick={handleConnectAppleMusic}
-                    disabled={busyAction !== null}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#FA2D48] px-4 py-2 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(250,45,72,0.35)] transition hover:bg-[#ff3b56] disabled:opacity-50"
-                  >
-                    {busyAction === "apple" ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Apple className="h-3.5 w-3.5" />
-                    )}
-                    {status?.appleMusicKit.configured
-                      ? "Connect Apple Music"
-                      : "Setup MusicKit Key"}
-                  </button>
-                </div>
-
-                {/* ListenBrainz Live Username */}
-                <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <Radio className="h-4 w-4 text-[#EB743B]" />
-                      <span className="text-sm font-semibold text-white">
-                        ListenBrainz
-                      </span>
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                        ZERO KEYS
-                      </span>
-                    </div>
-                    <p className="text-xs text-white/55">
-                      Full 2026 play-by-play scrobbles from any public username.
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={lbUsername}
-                      onChange={(e) => setLbUsername(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleConnectListenBrainz()}
-                      placeholder="username"
-                      className="w-36 rounded-full border border-white/12 bg-black/50 px-3.5 py-1.5 text-xs text-white placeholder:text-white/35 outline-none focus:border-white/35"
-                    />
-                    <button
-                      onClick={handleConnectListenBrainz}
-                      disabled={busyAction !== null || !lbUsername.trim()}
-                      className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/20 disabled:opacity-40"
-                    >
-                      {busyAction === "listenbrainz" ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        "Sync"
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Last.fm + Spotify OAuth Row */}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-white">Last.fm</span>
-                      <span className="font-mono text-[10px] text-white/45">
-                        {status?.lastfm.configured ? "LIVE" : "ENV KEY"}
-                      </span>
-                    </div>
-                    <div className="mt-2.5 flex gap-1.5">
-                      <input
-                        type="text"
-                        value={lastfmUsername}
-                        onChange={(e) => setLastfmUsername(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && handleConnectLastFm()}
-                        placeholder="Last.fm username"
-                        className="w-full rounded-full border border-white/12 bg-black/50 px-3 py-1.5 text-xs text-white placeholder:text-white/35 outline-none focus:border-white/35"
-                      />
-                      <button
-                        onClick={handleConnectLastFm}
-                        disabled={busyAction !== null || !lastfmUsername.trim()}
-                        className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/20 disabled:opacity-40"
-                      >
-                        {busyAction === "lastfm" ? "..." : "Go"}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                        <Music2 className="h-3.5 w-3.5 text-[#1ED760]" /> Spotify
-                      </span>
-                      <span className="font-mono text-[10px] text-white/45">
-                        {status?.spotifyOAuth.configured ? "DEV OAUTH" : "EXPORT BEST"}
-                      </span>
-                    </div>
-                    <div className="mt-2.5">
-                      {status?.spotifyOAuth.configured ? (
-                        <a
-                          href="/api/spotify/login"
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#1ED760] py-1.5 text-xs font-semibold text-black transition hover:brightness-110"
-                        >
-                          Connect Spotify <ExternalLink className="h-3 w-3" />
-                        </a>
-                      ) : (
-                        <button
-                          onClick={() => {
-                            setGuideTab("spotify");
-                            setGuideOpen(true);
-                          }}
-                          className="w-full rounded-full border border-white/12 bg-white/[0.04] py-1.5 text-xs text-white/70 transition hover:bg-white/10 hover:text-white"
-                        >
-                          Drop Spotify JSON instead →
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
+      {/* Main Editorial Stage — True Viewport Proportions */}
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 items-center px-6 py-8 lg:px-10 lg:py-12">
+        <div className="grid w-full items-center gap-14 lg:grid-cols-[1.12fr_0.88fr] lg:gap-16">
+          {/* Left: Bold Editorial Copy + Ultra-Clean 1-Step Picker */}
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-xl space-y-10"
+          >
+            <div className="space-y-5">
+              <h1
+                className="font-serif leading-[0.94] tracking-[-0.03em] text-white"
+                style={{ fontSize: "clamp(3.4rem, 6.8vw, 5.8rem)" }}
+              >
+                Your 2026 in music.{" "}
+                <span className="block italic text-white/60">
+                  Every app, one story.
+                </span>
+              </h1>
+              <p className="max-w-md text-[15px] leading-relaxed text-white/55 sm:text-base">
+                Combine Apple Music, YouTube Music, Spotify, and more into one shareable year-in-review.
+              </p>
             </div>
 
-            {/* Tier 2: Drop-Any-Export Vault */}
-            <div className="glass-panel rounded-[28px] p-6 sm:p-7">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">
-                    Tier 2 · Full-Year Deep History (Parsed In Browser)
-                  </p>
-                  <h2 className="mt-1 font-serif text-2xl text-white">
-                    Drop exports from any platform
-                  </h2>
-                </div>
-                <span className="hidden items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] text-emerald-300 sm:inline-flex">
-                  <ShieldCheck className="h-3 w-3" /> Privacy-First
-                </span>
+            {/* Clean Platform Picker + Single Action Bar */}
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {PLATFORMS.map((p) => {
+                  const Icon = p.icon;
+                  const active = selected === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setSelected(p.id);
+                        setErrorMsg(null);
+                      }}
+                      className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition duration-200 ${
+                        active
+                          ? "border-white bg-white text-black shadow-[0_8px_30px_rgba(255,255,255,0.18)]"
+                          : "border-white/10 bg-white/[0.04] text-white/75 hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
+                      }`}
+                    >
+                      <Icon
+                        className="h-3.5 w-3.5"
+                        style={{ color: active ? "#000000" : p.dot }}
+                      />
+                      {p.name}
+                    </button>
+                  );
+                })}
               </div>
 
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".zip,.csv,.json,.xml,.html,.htm"
+                onChange={(e) => {
+                  if (e.target.files) handleFiles(e.target.files);
+                  e.target.value = "";
+                }}
+                className="hidden"
+              />
+
+              {/* Sleek Frosted Glass Action Dock */}
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -647,238 +395,487 @@ export function IngestionHub() {
                   setDragging(false);
                   handleFiles(e.dataTransfer.files);
                 }}
-                onClick={() => fileInputRef.current?.click()}
-                className={`mt-5 flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-10 text-center transition ${
-                  dragging
-                    ? "border-[#FA2D48] bg-[#FA2D48]/10"
-                    : "border-white/20 bg-white/[0.02] hover:border-white/35 hover:bg-white/[0.04]"
+                className={`glass-panel rounded-[26px] p-5 transition duration-200 sm:p-6 ${
+                  dragging ? "border-[#FA2D48] bg-[#FA2D48]/10" : ""
                 }`}
               >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept=".zip,.csv,.json,.xml,.html,.htm"
-                  onChange={(e) => {
-                    if (e.target.files) handleFiles(e.target.files);
-                    e.target.value = "";
-                  }}
-                  className="hidden"
-                />
-
-                {busyAction === "parsing" ? (
-                  <Loader2 className="h-8 w-8 animate-spin text-white" />
-                ) : (
-                  <Upload className="h-8 w-8 text-white/70" />
-                )}
-
-                <p className="mt-3 text-sm font-medium text-white">
-                  Drop <code className="text-white/90">.zip</code>,{" "}
-                  <code className="text-white/90">.csv</code>,{" "}
-                  <code className="text-white/90">.json</code>, or macOS{" "}
-                  <code className="text-white/90">Library.xml</code>
-                </p>
-                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/50">
-                  Auto-detects Apple Music Privacy ZIP / Play Activity / Library.xml, YouTube Music Google Takeout, Spotify Extended History, and generic CSVs — drop multiple platforms at once to merge!
-                </p>
-
-                <div className="mt-5 flex flex-wrap justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleLoadSampleFixtures();
-                    }}
-                    className="rounded-full border border-[#FA2D48]/40 bg-[#FA2D48]/15 px-3 py-1 text-[11px] font-medium text-white transition hover:bg-[#FA2D48]/30"
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={selected}
+                    initial={{ opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -5 }}
+                    transition={{ duration: 0.18 }}
                   >
-                    Try Sample Multi-Platform Files
-                  </button>
-                  {[
-                    { label: "Apple Library.xml (5s)", tab: "apple_export" as const },
-                    { label: "Apple Privacy ZIP", tab: "apple_export" as const },
-                    { label: "YT Music Takeout", tab: "youtube" as const },
-                    { label: "Spotify JSON", tab: "spotify" as const },
-                  ].map((chip) => (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setGuideTab(chip.tab);
-                        setGuideOpen(true);
-                      }}
-                      className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[11px] text-white/70 transition hover:bg-white/15 hover:text-white"
-                    >
-                      {chip.label} ?
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+                    {selected === "apple" && (
+                      <div className="space-y-4">
+                        {status?.appleMusicKit.configured && (
+                          <button
+                            type="button"
+                            onClick={handleAppleConnect}
+                            disabled={busy !== null}
+                            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FA2D48] py-3.5 text-sm font-semibold text-white shadow-[0_14px_34px_rgba(250,45,72,0.4)] transition hover:brightness-110 disabled:opacity-50"
+                          >
+                            {busy === "apple" ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Apple className="h-4 w-4" />
+                            )}
+                            Continue with Apple Music
+                          </button>
+                        )}
 
-          {/* Right: Live Merge Queue & Generate Panel */}
-          <div className="glass-panel flex flex-col justify-between rounded-[28px] p-6 sm:p-7">
-            <div className="space-y-5">
-              <div>
-                <p className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">
-                  <Layers className="h-3.5 w-3.5" /> Unified Merge Queue
-                </p>
-                <h2 className="mt-1 font-serif text-3xl text-white">
-                  Your 2026 Sources
-                </h2>
-              </div>
-
-              <div>
-                <label className="font-mono text-[11px] uppercase tracking-wider text-white/50">
-                  Profile Display Name
-                </label>
-                <input
-                  type="text"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="e.g. Giridhar"
-                  className="mt-2 w-full rounded-2xl border border-white/12 bg-black/45 px-4 py-3 text-sm text-white placeholder:text-white/35 outline-none focus:border-white/35"
-                />
-              </div>
-
-              {bundles.length === 0 ? (
-                <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 text-center">
-                  <p className="font-serif text-xl text-white/75">
-                    No sources added yet
-                  </p>
-                  <p className="mt-2 text-xs leading-relaxed text-white/45">
-                    Connect Apple Music or ListenBrainz, drop your macOS{" "}
-                    <code className="text-white/65">Library.xml</code>, Apple Privacy ZIP, or Google Takeout — or combine several platforms together!
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {bundles.map((b) => {
-                    const count =
-                      b.events.reduce((s, e) => s + (e.playCount ?? 1), 0) ||
-                      b.summary?.topSongs.length ||
-                      0;
-                    return (
-                      <div
-                        key={b.id}
-                        className="rounded-2xl border border-white/12 bg-white/[0.04] p-4"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-1.5">
-                            <PlatformBadge platform={b.platform} />
-                            <p className="text-sm font-medium text-white">{b.label}</p>
-                            <p className="flex items-center gap-1.5 font-mono text-xs text-emerald-300 tnum">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              {count.toLocaleString()}{" "}
-                              {b.summary && b.events.length < 35
-                                ? "ranked items + recents"
-                                : "plays ready"}
+                        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium text-white">
+                              Upload your Apple Music library
+                            </p>
+                            <p className="text-xs leading-relaxed text-white/50">
+                              On Mac: Music → File → Library → Export Library. Or drop your{" "}
+                              <a
+                                href="https://privacy.apple.com"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-white/80 underline decoration-white/30 underline-offset-2 hover:text-white"
+                              >
+                                Apple Privacy ZIP
+                              </a>
+                              .
                             </p>
                           </div>
                           <button
-                            onClick={() =>
-                              setBundles((prev) => prev.filter((x) => x.id !== b.id))
-                            }
-                            className="rounded-full p-1.5 text-white/40 transition hover:bg-white/10 hover:text-white"
-                            aria-label="Remove source"
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={busy !== null}
+                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            {busy === "files" ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Upload className="h-3.5 w-3.5" />
+                            )}
+                            Choose file
                           </button>
                         </div>
-                        {b.warnings.length > 0 && (
-                          <p className="mt-2.5 border-t border-white/10 pt-2 text-[11px] leading-relaxed text-white/50">
-                            {b.warnings[0]}
-                          </p>
-                        )}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+                    )}
 
-            <div className="mt-8 space-y-3 border-t border-white/10 pt-6">
-              {bundles.length > 0 && (
-                <div className="flex items-center justify-between font-mono text-xs text-white/60 tnum">
-                  <span>{bundles.length} source(s) queued</span>
-                  <span>{totalQueuedPlays.toLocaleString()} total plays</span>
-                </div>
-              )}
+                    {selected === "youtube" && (
+                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                        <div className="space-y-1">
+                          <p className="text-sm font-medium text-white">
+                            Upload your YouTube Music history
+                          </p>
+                          <p className="text-xs leading-relaxed text-white/50">
+                            Grab YouTube History from{" "}
+                            <a
+                              href="https://takeout.google.com"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-white/80 underline decoration-white/30 underline-offset-2 hover:text-white"
+                            >
+                              Google Takeout
+                            </a>{" "}
+                            and drop the ZIP, JSON, or HTML file here.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={busy !== null}
+                          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
+                        >
+                          {busy === "files" ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="h-3.5 w-3.5" />
+                          )}
+                          Choose file
+                        </button>
+                      </div>
+                    )}
 
-              <button
-                onClick={() => handleGenerate(false)}
-                disabled={bundles.length === 0 || busyAction !== null}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-white py-3.5 text-sm font-semibold text-black transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                {busyAction === "generate" ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Enriching Album Art & Building Story...
-                  </>
-                ) : (
-                  <>
-                    Generate My 2026 Wrapped
-                    <ArrowRight className="h-4 w-4" />
-                  </>
+                    {selected === "spotify" && (
+                      <div className="space-y-4">
+                        {status?.spotifyOAuth.configured && (
+                          <a
+                            href="/api/spotify/login"
+                            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1ED760] py-3.5 text-sm font-semibold text-black transition hover:brightness-110"
+                          >
+                            <Music2 className="h-4 w-4" />
+                            Continue with Spotify
+                          </a>
+                        )}
+                        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium text-white">
+                              Upload your Spotify history
+                            </p>
+                            <p className="text-xs leading-relaxed text-white/50">
+                              Drop the ZIP or JSON files from{" "}
+                              <a
+                                href="https://www.spotify.com/account/privacy/"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-white/80 underline decoration-white/30 underline-offset-2 hover:text-white"
+                              >
+                                Spotify Privacy
+                              </a>
+                              .
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={busy !== null}
+                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
+                          >
+                            {busy === "files" ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Upload className="h-3.5 w-3.5" />
+                            )}
+                            Choose file
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {selected === "scrobble" && (
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-2">
+                          {(["listenbrainz", "lastfm"] as const).map((svc) => (
+                            <button
+                              key={svc}
+                              type="button"
+                              onClick={() => setScrobbleService(svc)}
+                              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                                scrobbleService === svc
+                                  ? "bg-white/15 text-white"
+                                  : "text-white/45 hover:text-white/80"
+                              }`}
+                            >
+                              {svc === "listenbrainz" ? "ListenBrainz" : "Last.fm"}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={username}
+                            onChange={(e) => setUsername(e.target.value)}
+                            onKeyDown={(e) =>
+                              e.key === "Enter" && handleScrobbleConnect()
+                            }
+                            placeholder={`Your ${
+                              scrobbleService === "listenbrainz"
+                                ? "ListenBrainz"
+                                : "Last.fm"
+                            } username`}
+                            className="w-full rounded-full border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white placeholder:text-white/35 outline-none focus:border-white/35"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleScrobbleConnect}
+                            disabled={busy !== null || !username.trim()}
+                            className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-40"
+                          >
+                            {busy === "scrobble" ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              "Connect"
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {selected === "other" && (
+                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                        <div className="space-y-1">
+                          <p className="text-sm font-medium text-white">
+                            Tidal, Deezer, SoundCloud, or CSV
+                          </p>
+                          <p className="text-xs leading-relaxed text-white/50">
+                            Drop any listening history export — we handle the rest.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={busy !== null}
+                          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
+                        >
+                          {busy === "files" ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="h-3.5 w-3.5" />
+                          )}
+                          Choose file
+                        </button>
+                      </div>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+
+                {errorMsg && (
+                  <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                    <p className="flex-1">{errorMsg}</p>
+                    <button
+                      type="button"
+                      onClick={() => setErrorMsg(null)}
+                      className="text-rose-300/70 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 )}
-              </button>
 
-              <p className="text-center text-[11px] text-white/40">
-                High-res artwork & palettes enriched automatically via iTunes & Deezer APIs.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Recent Published Wraps */}
-        {recentReports.length > 0 && (
-          <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">
-                Published 2026 Profiles
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {recentReports.map((r) => (
-                <Link
-                  key={r.slug}
-                  href={`/w/${r.slug}`}
-                  className="glass-panel glass-panel-hover block rounded-2xl p-5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-serif text-2xl text-white">
-                      {r.displayName}
-                    </span>
-                    <span className="font-mono text-xs text-white/45 tnum">
-                      {r.totalMinutes ? `${r.totalMinutes.toLocaleString()}m` : r.year}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-white/55">
-                    {r.topArtist ? `#1 Artist: ${r.topArtist}` : "Universal 2026 Wrapped"}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {r.platforms.slice(0, 3).map((p) => (
-                      <span
-                        key={p}
-                        className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-white/65"
-                      >
-                        {p}
+                {bundles.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-5 space-y-4 border-t border-white/10 pt-5"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {bundles.map((b) => (
+                        <span
+                          key={b.id}
+                          className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-white"
+                        >
+                          <Check className="h-3 w-3 text-emerald-400" />
+                          <PlatformBadge
+                            platform={b.platform}
+                            compact
+                            className="border-0 bg-transparent px-0 py-0"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBundles((prev) =>
+                                prev.filter((x) => x.id !== b.id)
+                              )
+                            }
+                            className="text-white/45 hover:text-white"
+                            aria-label="Remove platform"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                      <span className="inline-flex items-center gap-1 text-[11px] text-white/45">
+                        <Plus className="h-3 w-3" /> Add another app above
                       </span>
-                    ))}
-                  </div>
-                </Link>
-              ))}
+                    </div>
+
+                    <div className="flex flex-col gap-2.5 sm:flex-row">
+                      <input
+                        type="text"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="Your name (optional)"
+                        className="rounded-full border border-white/15 bg-black/50 px-4 py-3 text-sm text-white placeholder:text-white/35 outline-none focus:border-white/35 sm:w-44"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleGenerate}
+                        disabled={busy !== null}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-black shadow-[0_14px_40px_rgba(255,255,255,0.22)] transition hover:bg-white/90 disabled:opacity-50"
+                      >
+                        {busy === "generate" ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Building your 2026...
+                          </>
+                        ) : (
+                          <>
+                            Reveal My 2026 Wrapped
+                            <ArrowRight className="h-4 w-4" />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+
+              <p className="px-1 text-[11px] text-white/40">
+                Files stay private in your browser · Combine multiple apps anytime
+              </p>
             </div>
-          </section>
-        )}
+          </motion.div>
+
+          {/* Right: 3-Plane Dimensional Album-Art Glass Poster Showcase */}
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.7, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+            className="relative mx-auto flex w-full max-w-[420px] items-center justify-center py-6 lg:max-w-[460px]"
+          >
+            {/* Floating Back-Left Tilted Album Sleeve */}
+            {showcase?.sideCoverLeft && (
+              <div className="pointer-events-none absolute -left-8 top-12 hidden h-44 w-44 -rotate-12 overflow-hidden rounded-3xl border border-white/15 opacity-55 shadow-2xl sm:block">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={showcase.sideCoverLeft}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+              </div>
+            )}
+
+            {/* Floating Back-Right Tilted Album Sleeve */}
+            {showcase?.sideCoverRight && (
+              <div className="pointer-events-none absolute -right-8 bottom-14 hidden h-44 w-44 rotate-12 overflow-hidden rounded-3xl border border-white/15 opacity-55 shadow-2xl sm:block">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={showcase.sideCoverRight}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+              </div>
+            )}
+
+            {/* Main 9:13 Editorial Glass Poster Card */}
+            <Link
+              href="/w/demo-2026"
+              className="glass-card-elevated group relative z-10 block w-full overflow-hidden rounded-[34px] p-5 transition duration-500 hover:-translate-y-1.5 hover:border-white/25 sm:p-6"
+            >
+              {/* Soft internal album bleed */}
+              {showcase?.heroCover && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={showcase.heroCover}
+                  alt=""
+                  className="pointer-events-none absolute -top-20 left-0 h-72 w-full scale-125 object-cover opacity-30 blur-[70px] saturate-150"
+                />
+              )}
+
+              <div className="relative space-y-5">
+                <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
+                  <span>WRAPPED 2026</span>
+                  <span className="inline-flex items-center gap-1 text-white/80">
+                    Open Story
+                    <ArrowUpRight className="h-3 w-3 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </span>
+                </div>
+
+                {/* Big Hero Album Cover + Stat Overlay */}
+                <div className="flex items-center gap-4">
+                  <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-white/20 shadow-[0_18px_40px_rgba(0,0,0,0.65)] sm:h-28 sm:w-28">
+                    {showcase?.heroCover ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={showcase.heroCover}
+                        alt="Top Album"
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="h-full w-full bg-gradient-to-br from-[#FA2D48]/60 to-[#111119]" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/50">
+                      Time Listened
+                    </p>
+                    <p className="mt-1 font-serif text-5xl leading-none text-white tnum">
+                      {(showcase?.totalMinutes ?? 9248).toLocaleString()}
+                    </p>
+                    <p className="mt-1.5 text-xs text-white/60">
+                      minutes · 3 platforms
+                    </p>
+                  </div>
+                </div>
+
+                {/* Platform Split Bar */}
+                <div className="space-y-2">
+                  <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div className="h-full bg-[#FA2D48]" style={{ width: "61%" }} />
+                    <div className="h-full bg-[#FF6B35]" style={{ width: "31%" }} />
+                    <div className="h-full bg-[#1ED760]" style={{ width: "8%" }} />
+                  </div>
+                  <div className="flex justify-between font-mono text-[10px] text-white/50">
+                    <span>Apple Music 61%</span>
+                    <span>YT Music 31%</span>
+                    <span>Spotify 8%</span>
+                  </div>
+                </div>
+
+                {/* Real Album-Art Track Rows */}
+                <div className="space-y-2 border-t border-white/10 pt-4">
+                  {(
+                    showcase?.topTracks ?? [
+                      {
+                        title: "Nights",
+                        artist: "Frank Ocean",
+                        platform: "apple_music" as MusicPlatform,
+                      },
+                      {
+                        title: "Let It Happen",
+                        artist: "Tame Impala",
+                        platform: "apple_music" as MusicPlatform,
+                      },
+                      {
+                        title: "Delilah (pull me out of this)",
+                        artist: "Fred again..",
+                        platform: "youtube_music" as MusicPlatform,
+                      },
+                    ]
+                  ).map((t, idx) => (
+                    <div
+                      key={t.title}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.035] px-3 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="font-mono text-[10px] text-white/35">
+                          0{idx + 1}
+                        </span>
+                        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-white/5">
+                          {t.artworkUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={t.artworkUrl}
+                              alt={t.title}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : null}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-white">
+                            {t.title}
+                          </p>
+                          <p className="truncate text-[11px] text-white/50">
+                            {t.artist}
+                          </p>
+                        </div>
+                      </div>
+                      <PlatformBadge
+                        platform={t.platform}
+                        compact
+                        className="shrink-0"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </Link>
+          </motion.div>
+        </div>
       </main>
 
-      <ExportGuideDrawer
-        open={guideOpen}
-        initialTab={guideTab}
-        onClose={() => setGuideOpen(false)}
-      />
+      {/* Subtle Bottom Footer Line */}
+      <footer className="relative z-10 mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 border-t border-white/[0.06] px-6 py-5 text-xs text-white/40 lg:px-10">
+        <span>Apple Music · YouTube Music · Spotify · Last.fm · ListenBrainz</span>
+        <Link
+          href="/compare/demo-2026/maya-2026"
+          className="transition hover:text-white/80"
+        >
+          Compare taste with friends →
+        </Link>
+      </footer>
     </div>
   );
 }

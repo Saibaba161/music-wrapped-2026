@@ -420,14 +420,14 @@ export function CompareView({
                   value={otherSlug}
                   onChange={(e) => setOtherSlug(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSwapFriend()}
-                  placeholder="Paste /w/slug or URL"
+                  placeholder="Paste a friend's Wrapped link"
                   className="w-full rounded-full border border-white/12 bg-black/50 px-3.5 py-2 text-xs text-white placeholder:text-white/35 outline-none focus:border-white/35"
                 />
                 <button
                   onClick={handleSwapFriend}
                   className="shrink-0 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-white/90"
                 >
-                  Blend
+                  Compare
                 </button>
               </div>
             </div>
