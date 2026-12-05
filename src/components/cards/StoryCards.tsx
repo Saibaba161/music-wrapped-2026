@@ -992,6 +992,15 @@ export function storySoundtrack(ids: CardId[], report: WrappedReport): (CardSoun
   const secondPlatform = report.platforms[1]?.platform;
   const topArtist = report.topArtists[0]?.artist;
   type T = { track: string; artist: string; artworkUrl?: string; previewUrl?: string } | undefined;
+  const artistSong = (a?: WrappedReport["topArtists"][number]): T =>
+    a?.previewUrl && a.previewTrack
+      ? playable.find((t) => t.previewUrl === a.previewUrl) ?? {
+          track: a.previewTrack,
+          artist: a.artist,
+          artworkUrl: a.artworkUrl,
+          previewUrl: a.previewUrl,
+        }
+      : undefined;
   const of = (...xs: T[]) => xs.filter((x): x is NonNullable<T> => Boolean(x?.previewUrl));
 
   // Candidates per card, best first
@@ -999,9 +1008,13 @@ export function storySoundtrack(ids: CardId[], report: WrappedReport): (CardSoun
     cover: of(playable[2], playable[0]),
     minutes: of(playable[1], playable[0]),
     apps: of(playable.find((t) => t.dominantPlatform === secondPlatform), playable[3]),
-    artist: of(byName(report.topArtists[0]?.topTrack), ...playable.filter((t) => t.artist === topArtist)),
+    artist: of(
+      byName(report.topArtists[0]?.topTrack),
+      artistSong(report.topArtists[0]),
+      ...playable.filter((t) => topArtist && t.artist.toLowerCase().includes(topArtist.toLowerCase()))
+    ),
     songs: of(playable[0]),
-    artists: of(...playable.filter((t) => t.artist === report.topArtists[1]?.artist), playable[2]),
+    artists: of(artistSong(report.topArtists[1]), artistSong(report.topArtists[2]), playable[2]),
     albums: of(...playable.filter((t) => t.album && t.album === report.topAlbums[0]?.album), playable[4]),
     clock: of(byName(report.quirks.lateNightAnthem?.track), report.quirks.lateNightAnthem),
     eras: of(byName(peakEra?.topTrack), playable[4]),
@@ -1020,7 +1033,8 @@ export function storySoundtrack(ids: CardId[], report: WrappedReport): (CardSoun
     const pick =
       c.find((t) => !used.has(t.previewUrl!)) ??
       c.find((t) => t.previewUrl !== prev || id === "summary") ??
-      playable.find((t) => !used.has(t.previewUrl!));
+      // An artist's card never borrows someone else's song; it keeps the last one playing instead
+      (id === "artist" ? undefined : playable.find((t) => !used.has(t.previewUrl!)));
     const sound = toSound(pick);
     if (sound) {
       used.add(sound.previewUrl);

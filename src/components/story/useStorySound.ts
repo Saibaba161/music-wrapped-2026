@@ -18,13 +18,18 @@ export function useStorySound({
   on,
   paused,
   finale,
+  onBlocked,
 }: {
   sounds: (CardSound | null)[];
   index: number;
   on: boolean;
   paused: boolean;
   finale: boolean;
+  /** The browser refused to play (no click yet); the caller asks for a tap */
+  onBlocked?: () => void;
 }) {
+  const blockedRef = useRef(onBlocked);
+  blockedRef.current = onBlocked;
   const pool = useRef(new Map<string, HTMLAudioElement>());
   const fades = useRef(new Map<HTMLAudioElement, number>());
   const current = useRef<HTMLAudioElement | null>(null);
@@ -85,7 +90,9 @@ export function useStorySound({
         if (wanted.paused && wanted.currentTime > 25) wanted.currentTime = 0;
         wanted.volume = 0;
       }
-      wanted.play().catch(() => {});
+      wanted.play().catch((err: unknown) => {
+        if ((err as { name?: string })?.name === "NotAllowedError") blockedRef.current?.();
+      });
       fade(wanted, level, FADE_IN);
     }
     current.current = wanted;

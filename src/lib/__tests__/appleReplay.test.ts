@@ -4,27 +4,26 @@ import { fetchAppleMusicKitBundle } from "../connectors/appleMusicKit";
 import { buildWrappedReport } from "../analytics/engine";
 import { getCardIds } from "../../components/cards/StoryCards";
 
+// Real Replay song entries are bare references; names come from the catalog
 const song = (i: number) => ({
   id: `sps-${i}`,
   type: "song-period-summaries",
-  relationships: {
-    song: {
-      data: [
-        {
-          id: `s${i}`,
-          type: "songs",
-          attributes: {
-            name: `Song ${i}`,
-            artistName: i % 3 === 0 ? "Sai Abhyankkar" : `Artist ${i}`,
-            albumName: `Album ${i % 5}`,
-            genreNames: ["Tamil", "Music"],
-            artwork: { url: `https://img/${i}/{w}x{h}bb.jpg` },
-          },
-        },
-      ],
-    },
-  },
+  relationships: { song: { data: [{ id: `s${i}`, type: "songs", href: `/v1/catalog/in/songs/s${i}` }] } },
 });
+const catalogSong = (id: string) => {
+  const i = Number(id.slice(1));
+  return {
+    id,
+    type: "songs",
+    attributes: {
+      name: `Song ${i}`,
+      artistName: i % 3 === 0 ? "Sai Abhyankkar" : `Artist ${i}`,
+      albumName: `Album ${i % 5}`,
+      genreNames: ["Tamil", "Music"],
+      artwork: { url: `https://img/${i}/{w}x{h}bb.jpg` },
+    },
+  };
+};
 const artist = (i: number) => ({
   id: `aps-${i}`,
   type: "artist-period-summaries",
@@ -48,6 +47,10 @@ describe("Apple sign-in (Replay)", () => {
     globalThis.fetch = vi.fn(async (url: string | URL) => {
       const u = String(url);
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (u.includes("/v1/catalog/in/songs?ids=")) {
+        const ids = u.split("ids=")[1].split(",");
+        return json({ data: ids.map(catalogSong) });
+      }
       if (u.includes("/v1/me/music-summaries/top-songs-page2")) return json({ data: Array.from({ length: 10 }, (_, i) => song(i + 10)) });
       if (u.includes("/v1/me/music-summaries"))
         return json({

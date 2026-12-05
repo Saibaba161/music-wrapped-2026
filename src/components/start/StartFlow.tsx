@@ -22,6 +22,7 @@ import { parseUploadedFiles } from "@/lib/parsers";
 import { saveReportLocally } from "@/lib/shareCodec";
 import { downloadExportReminder } from "@/lib/calendarReminder";
 import { APPS, appById, type AppId } from "@/lib/apps";
+import { isTouchDevice, type Device } from "@/lib/device";
 import { Logo } from "@/components/site/Site";
 import { fmt, shortDate } from "@/lib/format";
 
@@ -92,7 +93,19 @@ function Keys({ items }: { items: string[] }) {
   );
 }
 
-function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
+/** The line under each app on the picker, for the device you're on. */
+function appTagline(app: AppId, fallback: string, status: ConnectorStatus | null, device: Device): string {
+  if (app !== "apple") return fallback;
+  if (status?.appleMusicKit.configured) return "Instant with sign-in";
+  return device === "mac" ? "10 seconds on a Mac" : "Up to 7 days";
+}
+
+function methodsFor(app: AppId, status: ConnectorStatus | null, device: Device): Method[] {
+  const touch = isTouchDevice(device);
+  // Phones pick files instead of dropping them, and downloads land in Files / Downloads
+  const putHere = touch ? "add it here" : "drop it here";
+  const saved =
+    device === "ios" ? "Safari saves it to Files › Downloads." : device === "android" ? "It saves to your Downloads." : undefined;
   switch (app) {
     case "apple": {
       const list: Method[] = [
@@ -136,12 +149,14 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
               body: "Leave the file size at the default.",
             },
             {
-              title: "When Apple emails you, download the zip and drop it here.",
-              body: "No need to unzip it. Apple says it can take up to 7 days.",
+              title: `When Apple emails you, download the zip and ${putHere}.`,
+              body: `No need to unzip it. Apple says it can take up to 7 days.${saved ? ` ${saved}` : ""}`,
             },
           ],
         },
       ];
+      // Library export needs the Music app on a Mac
+      if (device !== "mac") list.splice(list.findIndex((m) => m.id === "mac"), 1);
       if (status?.appleMusicKit.configured) {
         list.unshift({
           best: true,
@@ -187,8 +202,8 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
             },
             { title: "Click Next step, then Create export." },
             {
-              title: "When Google emails you, download the zip and drop it here.",
-              body: "Usually within a few minutes. We only count YouTube Music plays, not videos.",
+              title: `When Google emails you, download the zip and ${putHere}.`,
+              body: `Usually within a few minutes. We only count YouTube Music plays, not videos.${saved ? ` ${saved}` : ""}`,
             },
           ],
         },
@@ -212,8 +227,8 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
             { title: "Under “Download your data”, tick Account data, then Request data." },
             { title: "Confirm the request from the email Spotify sends you." },
             {
-              title: "When your data is ready, download the zip and drop it here.",
-              body: "Spotify says up to 5 days. No need to unzip it.",
+              title: `When your data is ready, download the zip and ${putHere}.`,
+              body: `Spotify says up to 5 days. No need to unzip it.${saved ? ` ${saved}` : ""}`,
             },
           ],
         },
@@ -232,7 +247,7 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
             },
             { title: "Tick Extended streaming history, then Request data." },
             { title: "Confirm the request from the email Spotify sends you." },
-            { title: "When your data is ready, download the zip and drop it here." },
+            { title: `When your data is ready, download the zip and ${putHere}.` },
           ],
         },
       ];
@@ -260,10 +275,10 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
               ),
             },
             {
-              title: "Click Export and wait for the download.",
+              title: touch ? "Tap Export and wait for the download." : "Click Export and wait for the download.",
               body: "About a minute for most people. Big libraries take a little longer. Keep the tab open.",
             },
-            { title: "Drop the .csv file here." },
+            { title: touch ? "Add the .csv file here." : "Drop the .csv file here.", body: saved },
           ],
           note: "If the exporter can’t find you, check that “Hide recent listening information” is off in your Last.fm privacy settings.",
         },
@@ -303,7 +318,7 @@ function methodsFor(app: AppId, status: ConnectorStatus | null): Method[] {
               body: "Tidal, Deezer and SoundCloud all have a privacy or account page for this. Music players like Plex can export a play history.",
             },
             {
-              title: "Drop the file here.",
+              title: touch ? "Add the file here." : "Drop the file here.",
               body: "Any CSV works if it has a column for the song, the artist and when it was played.",
             },
           ],
@@ -532,10 +547,18 @@ function Building({ bundles, plays }: { bundles: SourceBundle[]; plays: number }
 export function StartFlow({
   initialApp,
   status,
+  device: serverDevice = "desktop",
 }: {
   initialApp?: AppId;
   status: ConnectorStatus;
+  device?: Device;
 }) {
+  // iPads ask for desktop sites, so they look like a Mac to the server; a touch screen gives them away
+  const [device, setDevice] = useState<Device>(serverDevice);
+  useEffect(() => {
+    if (serverDevice === "mac" && navigator.maxTouchPoints > 1) setDevice("ios");
+  }, [serverDevice]);
+  const touch = isTouchDevice(device);
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -553,8 +576,8 @@ export function StartFlow({
 
   const methods = useMemo(
     // The recommended way leads and is picked by default
-    () => [...methodsFor(current, status)].sort((a, b) => Number(Boolean(b.best)) - Number(Boolean(a.best))),
-    [current, status]
+    () => [...methodsFor(current, status, device)].sort((a, b) => Number(Boolean(b.best)) - Number(Boolean(a.best))),
+    [current, status, device]
   );
   const method =
     methods.find((m) => m.id === methodByApp[current] && !m.disabled) ?? methods.find((m) => !m.disabled) ?? methods[0];
@@ -762,7 +785,7 @@ export function StartFlow({
                     <AppDot id={a.id} size={14} />
                     <span className="flex-1">
                       <span className="block text-[18px] font-semibold">{a.name}</span>
-                      <span className={`block text-[14px] ${on ? "text-paper/60" : "text-ink/55"}`}>{a.fastest}</span>
+                      <span className={`block text-[14px] ${on ? "text-paper/60" : "text-ink/55"}`}>{appTagline(a.id, a.fastest, status, device)}</span>
                     </span>
                     <span
                       className={`flex h-7 w-7 items-center justify-center rounded-full border ${
@@ -971,7 +994,7 @@ export function StartFlow({
                           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-lime text-ink">
                             <FileUp className="h-6 w-6" />
                           </span>
-                          <p className="display-normal mt-5 text-[24px]">Drop {method.file} here</p>
+                          <p className="display-normal mt-5 text-[24px]">{touch ? `Add ${method.file}` : `Drop ${method.file} here`}</p>
                           <p className="mt-1 text-[14px] text-paper/55">It’s read in your browser. It never gets uploaded.</p>
                           <button
                             type="button"

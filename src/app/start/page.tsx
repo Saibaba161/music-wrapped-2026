@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { deviceFromUA } from "@/lib/device";
 import { StartFlow } from "@/components/start/StartFlow";
 import { getAppleConfigStatus } from "@/lib/connectors/appleMusicKit";
 import { isSpotifyOAuthConfigured } from "@/lib/connectors/spotifyOAuth";
@@ -23,5 +25,6 @@ export default async function StartPage({
     listenbrainz: { configured: true },
     spotifyOAuth: { configured: isSpotifyOAuthConfigured() },
   };
-  return <StartFlow initialApp={appById(app)?.id} status={status} />;
+  const device = deviceFromUA((await headers()).get("user-agent"));
+  return <StartFlow initialApp={appById(app)?.id} status={status} device={device} />;
 }

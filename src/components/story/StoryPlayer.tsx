@@ -15,24 +15,24 @@ const DURATION = 7000;
 export function StoryPlayer({
   report,
   isSample,
-  gate = true,
   onExit,
   onShare,
 }: {
   report: WrappedReport;
   isSample?: boolean;
-  /** Show the "press play" screen first. Needed when nobody has clicked yet, because browsers only allow sound after a click. */
-  gate?: boolean;
   onExit: () => void;
   onShare: (card: CardId) => void;
 }) {
   const ids = useMemo(() => getCardIds(report), [report]);
   const sounds = useMemo(() => storySoundtrack(ids, report), [ids, report]);
   const hasSound = sounds.some(Boolean);
-  const [started, setStarted] = useState(!gate);
+  // No "press play" screen: the story starts right away. Browsers only allow sound after a click, so
+  // when they block it the first tap turns sound on instead of skipping a card.
+  const started = true;
+  const [needsTap, setNeedsTap] = useState(false);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [sound, setSound] = useState(!gate && hasSound);
+  const [sound, setSound] = useState(hasSound);
   const [finale, setFinale] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const holdRef = useRef<number | null>(null);
@@ -43,7 +43,23 @@ export function StoryPlayer({
   const last = index === ids.length - 1;
   const owner = firstName(report.displayName);
 
-  const nowPlaying = useStorySound({ sounds, index, on: sound && started, paused, finale });
+  const nowPlaying = useStorySound({
+    sounds,
+    index,
+    on: sound && started,
+    paused,
+    finale,
+    onBlocked: () => {
+      setSound(false);
+      setNeedsTap(true);
+    },
+  });
+  const unlockSound = () => {
+    if (!needsTap) return false;
+    setNeedsTap(false);
+    setSound(true);
+    return true;
+  };
 
   const go = useCallback(
     (dir: 1 | -1) => {
@@ -102,20 +118,12 @@ export function StoryPlayer({
     };
   }, [setPlayerHidden, pauseMiniPlayer]);
 
-  const begin = (withSound: boolean) => {
-    setSound(withSound && hasSound);
-    setStarted(true);
-  };
-
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector("[role=dialog]")) return; // share sheet owns the keyboard
-      if (!started) {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          begin(true);
-        } else if (e.key === "Escape") onExit();
+      if (e.key !== "Escape" && unlockSound()) {
+        e.preventDefault();
         return;
       }
       if (e.key === "ArrowRight") go(1);
@@ -128,7 +136,7 @@ export function StoryPlayer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [go, onExit, started]);
+  }, [go, onExit, needsTap]);
 
   const heldRef = useRef(false);
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -142,6 +150,11 @@ export function StoryPlayer({
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (holdRef.current) clearTimeout(holdRef.current);
     holdRef.current = null;
+    if (unlockSound()) {
+      heldRef.current = false;
+      setPaused(false);
+      return;
+    }
     if (heldRef.current) {
       heldRef.current = false;
       setPaused(false);
@@ -248,68 +261,7 @@ export function StoryPlayer({
       </div>
 
       <AnimatePresence mode="wait" initial={false}>
-        {!started ? (
-          /* ------------------------------ Press play ------------------------------ */
-          <motion.div
-            key="gate"
-            className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 text-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, scale: 0.98 }}
-          >
-            <div className="relative mb-8 h-[200px] w-[300px] sm:mb-10 sm:h-[280px] sm:w-[420px]" aria-hidden>
-              {ids.slice(0, 3).map((cid, i) => (
-                <motion.div
-                  key={cid}
-                  className="absolute left-1/2 top-0 w-[112px] overflow-hidden rounded-[10px] shadow-[0_24px_50px_-20px_rgba(0,0,0,0.9)] sm:w-[156px]"
-                  style={{ zIndex: i === 0 ? 3 : 1 }}
-                  initial={{ x: "-50%", rotate: 0, y: 30, opacity: 0 }}
-                  animate={{ x: `${-50 + (i === 0 ? 0 : i === 1 ? -62 : 62)}%`, rotate: i === 0 ? 0 : i === 1 ? -9 : 9, y: i === 0 ? 0 : 14, opacity: 1 }}
-                  transition={{ delay: 0.1 + i * 0.08, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <StoryCard id={cid} report={report} />
-                </motion.div>
-              ))}
-            </div>
-            <h1 className="display text-[56px] leading-[0.9] sm:text-[104px]">
-              {owner} {report.year}
-              <br />
-              <span className="text-lime">is ready.</span>
-            </h1>
-            {hasSound ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => begin(true)}
-                  className="group mt-9 flex items-center gap-4 rounded-full bg-lime py-3 pl-3 pr-8 text-ink transition hover:scale-[1.03]"
-                >
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-ink text-lime">
-                    <Play className="h-6 w-6 translate-x-0.5 fill-current" />
-                  </span>
-                  <span className="text-left">
-                    <span className="block text-[18px] font-semibold leading-tight">Play with sound</span>
-                    <span className="block text-[13px] text-ink/65">Every card has its own song</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => begin(false)}
-                  className="mt-5 text-[14px] text-paper/55 underline-offset-4 hover:text-paper hover:underline"
-                >
-                  Play without sound
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => begin(false)}
-                className="mt-12 inline-flex items-center gap-3 rounded-full bg-lime px-8 py-4 text-[18px] font-semibold text-ink"
-              >
-                <Play className="h-5 w-5 fill-current" /> Play
-              </button>
-            )}
-          </motion.div>
-        ) : finale ? (
+        {finale ? (
           /* ------------------------------ Finale ------------------------------ */
           <motion.div
             key="finale"
@@ -434,6 +386,22 @@ export function StoryPlayer({
                   >
                     <StoryCard id={id} report={report} />
                   </motion.div>
+                </AnimatePresence>
+
+                {/* Browser blocked sound until a tap: say so, right on the card */}
+                <AnimatePresence>
+                  {needsTap && (
+                    <motion.div
+                      className="pointer-events-none absolute inset-x-0 top-[12%] z-20 flex justify-center"
+                      initial={{ opacity: 0, y: -8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                    >
+                      <span className="inline-flex items-center gap-2 rounded-full bg-lime px-5 py-3 text-[15px] font-semibold text-ink shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]">
+                        <Volume2 className="h-4 w-4" /> Tap for sound
+                      </span>
+                    </motion.div>
+                  )}
                 </AnimatePresence>
 
                 {/* Phone: thin progress bars along the card's top edge, like a story */}

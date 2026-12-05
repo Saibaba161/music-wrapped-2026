@@ -4,18 +4,13 @@
  * Remove once we know.
  */
 const PROBES: [string, string][] = [
-  ["base", "/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists,top-albums"],
-  ["base-include", "/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists&include=songs,artists"],
   ["ext-playCount", "/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists&extend=playCount"],
-  ["ext-plays", "/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists&extend=plays,playCount,listenTime,listenTimeInMinutes,listenDurationInMillis,minutes,totalPlays"],
-  ["ext-summary", "/v1/me/music-summaries?filter[year]=latest&views=top-songs&extend=totalListenTime,listenTimeInMinutes,totalMinutes,playCount,milestones"],
+  ["ext-plays", "/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists&extend=plays,listenTime,listenTimeInMinutes,listenDurationInMillis,minutes,totalPlays,totalListenTime"],
   ["ext-views", "/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists&extend[song-period-summaries]=playCount,listenTimeInMinutes&extend[artist-period-summaries]=playCount,listenTimeInMinutes"],
-  ["year-2026", "/v1/me/music-summaries?filter[year]=2026&views=top-songs"],
-  ["month", "/v1/me/music-summaries?filter[year]=latest&filter[period]=month&views=top-songs,top-artists"],
-  ["period-month", "/v1/me/music-summaries?filter[year]=latest&period=month&views=top-songs"],
-  ["search", "/v1/me/music-summaries/search?filter[year]=latest&views=top-songs"],
-  ["search-month", "/v1/me/music-summaries/search?period=month&filter[year]=latest&views=top-songs"],
+  ["include-song", "/v1/me/music-summaries?filter[year]=latest&views=top-songs&include[song-period-summaries]=song"],
   ["milestones", "/v1/me/music-summaries/milestones?filter[year]=latest"],
+  ["year-2026-id", "/v1/me/music-summaries/year-2026?views=top-songs,top-artists"],
+  ["year-2025-id", "/v1/me/music-summaries/year-2025?views=top-songs,top-artists"],
   ["replay-milestones", "/v1/me/replay/milestones?filter[year]=latest"],
 ];
 
@@ -25,8 +20,11 @@ const cut = (v: unknown, n = 900) => {
 };
 
 export async function probeReplay(dev: string, user: string): Promise<void> {
-  const results = await Promise.all(
-    PROBES.map(async ([name, path]) => {
+  const results: unknown[] = [];
+  for (const [name, path] of PROBES) {
+    await new Promise((r) => setTimeout(r, 350));
+    results.push(
+      await (async () => {
       try {
         const res = await fetch(`https://api.music.apple.com${path}`, {
           headers: { Authorization: `Bearer ${dev}`, "Music-User-Token": user },
@@ -63,7 +61,8 @@ export async function probeReplay(dev: string, user: string): Promise<void> {
       } catch (e) {
         return { name, error: String(e) };
       }
-    })
-  );
+      })()
+    );
+  }
   for (const r of results) console.info("[replay-probe]", JSON.stringify(r));
 }

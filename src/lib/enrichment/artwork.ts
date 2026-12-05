@@ -363,16 +363,28 @@ export async function enrichWrappedReport(
     if (t) alb.artworkUrl = t.artworkUrl;
   }
 
-  // Match artist previewUrl with their top enriched track if available
-  const trackByArtist = new Map<string, string>();
-  for (const t of cloned.topTracks) {
-    if (t.previewUrl && !trackByArtist.has(t.artist)) {
-      trackByArtist.set(t.artist, t.previewUrl);
+  // Each artist's preview is one of their own top songs ("A & B" credits count for A)
+  for (const a of cloned.topArtists) {
+    const key = norm(a.artist);
+    const own =
+      cloned.topTracks.find((t) => t.previewUrl && a.topTrack && t.track === a.topTrack && norm(t.artist).includes(key)) ??
+      cloned.topTracks.find((t) => t.previewUrl && norm(t.artist).includes(key));
+    if (own) {
+      a.previewUrl = own.previewUrl;
+      a.previewTrack = own.track;
+    } else {
+      a.previewTrack = undefined;
     }
   }
-  for (const a of cloned.topArtists) {
-    if (trackByArtist.has(a.artist)) {
-      a.previewUrl = trackByArtist.get(a.artist);
+  // The #1 artist always gets a song of theirs, even if none of their songs made the top list
+  const lead = cloned.topArtists[0];
+  if (lead && !lead.previewTrack) {
+    const song = await catalogBest("songs", lead.artist, lead.topTrack ?? "");
+    if (song?.previewUrl && song.trackName && norm(song.artistName ?? "").includes(norm(lead.artist))) {
+      lead.previewUrl = song.previewUrl;
+      lead.previewTrack = song.trackName;
+    } else {
+      lead.previewUrl = undefined;
     }
   }
 

@@ -98,21 +98,58 @@ interface AppleView {
   next?: string;
 }
 
-async function appleApiFetch<T>(path: string, devToken: string, userToken: string): Promise<T | null> {
-  try {
-    const res = await fetch(`https://api.music.apple.com${path}`, {
-      headers: { Authorization: `Bearer ${devToken}`, "Music-User-Token": userToken },
-      cache: "no-store",
-      signal: AbortSignal.timeout(12_000),
-    });
-    if (!res.ok) {
-      console.warn("[apple] request failed", path.split("?")[0], res.status);
-      return null;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Apple answers bursts with 429 "API capacity exceeded"; back off and try again. */
+async function appleApiFetch<T>(path: string, devToken: string, userToken?: string): Promise<T | null> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const headers: Record<string, string> = { Authorization: `Bearer ${devToken}` };
+      if (userToken) headers["Music-User-Token"] = userToken;
+      const res = await fetch(`https://api.music.apple.com${path}`, {
+        headers,
+        cache: "no-store",
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (res.status === 429 || res.status >= 500) {
+        await sleep(400 * 2 ** attempt + Math.random() * 200);
+        continue;
+      }
+      if (!res.ok) {
+        console.warn("[apple] request failed", path.split("?")[0], res.status);
+        return null;
+      }
+      return (await res.json()) as T;
+    } catch {
+      await sleep(300);
     }
-    return (await res.json()) as T;
-  } catch {
-    return null;
   }
+  console.warn("[apple] gave up after retries", path.split("?")[0]);
+  return null;
+}
+
+/**
+ * Replay's song entries are bare references (id + catalog href, no name), so look the songs up in
+ * the catalog in batches. The storefront comes from the href, e.g. /v1/catalog/in/songs/123.
+ */
+async function hydrateSongs(items: AppleResource[], dev: string): Promise<Map<string, AppleResource>> {
+  const out = new Map<string, AppleResource>();
+  const refs = items
+    .map((it) => it.relationships?.song?.data?.[0])
+    .filter((r): r is AppleResource & { href?: string } => Boolean(r?.id && !r.attributes?.name));
+  if (!refs.length) return out;
+  const storefront =
+    ((refs[0] as { href?: string }).href ?? "").match(/\/catalog\/([a-z]{2})\//)?.[1] ?? "us";
+  const ids = refs.map((r) => r.id!);
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const res = await appleApiFetch<{ data?: AppleResource[] }>(
+      `/v1/catalog/${storefront}/songs?ids=${chunk.join(",")}`,
+      dev
+    );
+    for (const song of res?.data ?? []) if (song.id) out.set(song.id, song);
+  }
+  return out;
 }
 
 /** Follows a view's `next` cursor until we have `max` items or Apple runs out. */
@@ -149,36 +186,33 @@ function countsOf(item: AppleResource): { playCount?: number; minutes?: number }
 
 /**
  * Pulls official Apple Music Replay (`v1/me/music-summaries`) — the year's ranked top songs,
- * artists and albums — plus the most recent plays and heavy rotation. Apple does not expose
+ * artists and albums — plus the most recent plays. Apple does not expose
  * minutes or play times, so those come only from the full history export.
  */
 export async function fetchAppleMusicKitBundle(musicUserToken: string, targetYear = 2026): Promise<SourceBundle> {
   const dev = await generateAppleDeveloperToken();
   const warnings: string[] = [];
 
-  // TEMPORARY probe (see appleReplayProbe.ts); runs alongside the real requests
-  const probe = process.env.VITEST ? Promise.resolve() : probeReplay(dev, musicUserToken).catch(() => {});
-
-  const [summariesRes, recentA, recentB, heavyRes] = await Promise.all([
-    appleApiFetch<{ data?: AppleResource[] }>(
-      `/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists,top-albums`,
-      dev,
-      musicUserToken
-    ),
-    appleApiFetch<{ data?: AppleResource[] }>(`/v1/me/recent/played/tracks?limit=30`, dev, musicUserToken),
-    appleApiFetch<{ data?: AppleResource[] }>(`/v1/me/recent/played/tracks?limit=30&offset=30`, dev, musicUserToken),
-    appleApiFetch<{ data?: AppleResource[] }>(`/v1/me/history/heavy-rotation?limit=20`, dev, musicUserToken),
-  ]);
-
+  // Replay first and on its own: it's the request that matters, and Apple rate-limits bursts
+  const summariesRes = await appleApiFetch<{ data?: AppleResource[] }>(
+    `/v1/me/music-summaries?filter[year]=latest&views=top-songs,top-artists,top-albums`,
+    dev,
+    musicUserToken
+  );
   const summaryRes = summariesRes?.data?.[0];
   const views = summaryRes?.views ?? {};
-  const [songItems, artistItems, albumItems] = await Promise.all([
-    drainView(views["top-songs"], 100, dev, musicUserToken),
-    drainView(views["top-artists"], 50, dev, musicUserToken),
-    drainView(views["top-albums"], 50, dev, musicUserToken),
+  const songItems = await drainView(views["top-songs"], 100, dev, musicUserToken);
+  const artistItems = await drainView(views["top-artists"], 50, dev, musicUserToken);
+  const albumItems = await drainView(views["top-albums"], 50, dev, musicUserToken);
+  const catalogSongs = await hydrateSongs(songItems, dev);
+
+  const [recentA, recentB] = await Promise.all([
+    appleApiFetch<{ data?: AppleResource[] }>(`/v1/me/recent/played/tracks?limit=30`, dev, musicUserToken),
+    appleApiFetch<{ data?: AppleResource[] }>(`/v1/me/recent/played/tracks?limit=30&offset=30`, dev, musicUserToken),
   ]);
 
-  await probe;
+  // TEMPORARY probe (see appleReplayProbe.ts), one request at a time after the real data
+  if (!process.env.VITEST) await probeReplay(dev, musicUserToken).catch(() => {});
 
   const sample = songItems[0];
   console.info("[apple] replay", {
@@ -196,7 +230,8 @@ export async function fetchAppleMusicKitBundle(musicUserToken: string, targetYea
   const topAlbums: RankedItem[] = [];
 
   songItems.forEach((item) => {
-    const r = unwrap(item, "song");
+    const ref = item.relationships?.song?.data?.[0];
+    const r = (ref?.id && catalogSongs.get(ref.id)) || unwrap(item, "song");
     if (!r) return;
     topSongs.push({
       rank: topSongs.length + 1,
@@ -246,21 +281,8 @@ export async function fetchAppleMusicKitBundle(musicUserToken: string, targetYea
     }
   }
 
-  if (topAlbums.length === 0 && heavyRes?.data) {
-    heavyRes.data
-      .filter((r) => r.type === "albums" && r.attributes?.name)
-      .slice(0, 10)
-      .forEach((item, idx) => {
-        topAlbums.push({
-          rank: idx + 1,
-          name: item.attributes!.name!,
-          artist: item.attributes?.artistName,
-          artworkUrl: formatAppleArtwork(item.attributes?.artwork?.url),
-          genre: item.attributes?.genreNames?.[0],
-          platform: "apple_music",
-        });
-      });
-  }
+  // No heavy-rotation fallback: it's albums in rotation in your library, not what you played this
+  // year, so it doesn't match your songs. Without Replay, albums come from your recent plays.
 
   const events: PlayEvent[] = [];
   [...(recentA?.data ?? []), ...(recentB?.data ?? [])].forEach((item) => {

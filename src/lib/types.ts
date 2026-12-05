@@ -171,6 +171,8 @@ export interface EnrichedArtistStat {
   platforms: MusicPlatform[];
   artworkUrl?: string;
   previewUrl?: string;
+  /** Title of the song behind previewUrl, so the story can say what's playing */
+  previewTrack?: string;
   accentColor?: string;
   genre?: string;
 }
