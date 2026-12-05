@@ -1040,11 +1040,33 @@ export function StartFlow({
             >
               <ArrowLeft className="h-4 w-4" /> Back
             </button>
-            <h1 className="display mt-6 text-[64px] sm:text-[110px]">
-              Ready.
-              <br />
-              <span className="mark tnum">{fmt(totalPlays)} plays.</span>
+            <p className="mt-8 font-mono text-[12px] uppercase tracking-[0.16em] text-ink/55">
+              Ready · <span className="tnum">{fmt(totalPlays)}</span> plays · Last thing: sign it
+            </p>
+            {/* The name is typed straight into the headline the cards will carry */}
+            <h1 className="display mt-4 text-[64px] leading-[0.95] sm:text-[110px]">
+              <label className="relative inline-grid cursor-text align-baseline">
+                <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre pr-1">
+                  {name || "Your"}
+                </span>
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value.slice(0, 24))}
+                  placeholder="Your"
+                  size={1}
+                  aria-label="Your name, as it should appear on your cards"
+                  autoComplete="given-name"
+                  spellCheck={false}
+                  className="col-start-1 row-start-1 w-full min-w-0 bg-transparent p-0 text-inherit outline-none placeholder:text-ink/30"
+                  style={{ font: "inherit", letterSpacing: "inherit" }}
+                />
+                <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[0.06em] h-[0.06em] rounded-full bg-lime" />
+              </label>
+              {name.trim() ? "’s" : ""} 2026.
             </h1>
+            <p className="mt-3 text-[15px] text-ink/55">
+              {name.trim() ? "Looks good on a poster." : "Tap “Your” to put your name on it, or leave it."}
+            </p>
 
             <ul className="mt-10 border-t-2 border-ink">
               {bundles.map((b) => (

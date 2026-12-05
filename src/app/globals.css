@@ -156,3 +156,10 @@
 .dark-surface * {
   border-color: rgba(255, 255, 255, 0.08);
 }
+
+/* Now-playing equaliser bars in the story */
+@keyframes eq {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+[style*="animation: eq"] { transform-origin: bottom; }

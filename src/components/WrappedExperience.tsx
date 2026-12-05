@@ -17,6 +17,9 @@ interface WrappedExperienceProps {
 export function WrappedExperience({ initialReport, startInStoryMode = true }: WrappedExperienceProps) {
   const [report] = useState<WrappedReport>(initialReport);
   const [story, setStory] = useState(startInStoryMode);
+  // Opening straight into the story needs a "press play" first so the browser allows sound;
+  // the Play story button is already a click, so it can start with sound right away.
+  const [gate, setGate] = useState(true);
   const [share, setShare] = useState<{ open: boolean; card?: CardId }>({ open: false });
   const isSample = isDemoSlugClient(report.slug);
 
@@ -28,8 +31,11 @@ export function WrappedExperience({ initialReport, startInStoryMode = true }: Wr
 
   return (
     <>
-      <ReportPage report={report} isSample={isSample} onPlayStory={() => setStory(true)} onShare={openShare} />
-      {story && <StoryPlayer report={report} isSample={isSample} onExit={exitStory} onShare={openShare} />}
+      <ReportPage report={report} isSample={isSample} onPlayStory={() => {
+          setGate(false);
+          setStory(true);
+        }} onShare={openShare} />
+      {story && <StoryPlayer report={report} isSample={isSample} gate={gate} onExit={exitStory} onShare={openShare} />}
       <ShareSheet
         open={share.open}
         report={report}

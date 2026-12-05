@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const found = await loadReportWithDemoFallback(slug);
   if (!found) {
-    return { title: "Wrapped Not Found — Music Wrapped 2026" };
+    return { title: "Your Wrapped ’26" };
   }
 
   const { report } = found;

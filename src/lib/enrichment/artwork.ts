@@ -2,6 +2,7 @@ import { getCachedArtwork, setCachedArtwork, type ArtworkCacheEntry } from "../d
 import type { WrappedReport } from "../types";
 import { pickPalette } from "../analytics/engine";
 import { extractPaletteFromImageUrl } from "./colors";
+import { catalogAvailable, catalogSearch } from "./appleCatalog";
 
 interface ItunesResult {
   artworkUrl100?: string;
@@ -47,6 +48,55 @@ function pickBestItunes(
   return best;
 }
 
+/** "Sushin Shyam, Arivu & Vaasi" → "Sushin Shyam" */
+export function primaryArtist(artist: string): string {
+  return artist.split(/\s*(?:,|&|\+|\bfeat\.?|\bft\.?|\bx\b|\bwith\b)\s*/i)[0]?.trim() || artist;
+}
+
+/** Drops "(Original Motion Picture Soundtrack)", "[Deluxe Edition]", "- Single" and friends. */
+function cleanTitle(title: string): string {
+  return title
+    .replace(/\s*[([][^)\]]*(soundtrack|version|remaster|from |deluxe|edition|bonus)[^)\]]*[)\]]/gi, "")
+    .replace(/\s+-\s+(single|ep)$/i, "")
+    .trim();
+}
+
+/** Apple Music catalog first (needs the MusicKit key); null when it isn't set up or finds nothing. */
+async function catalogBest(
+  kind: "songs" | "albums" | "artists",
+  artist: string,
+  title = ""
+): Promise<ItunesResult | null> {
+  if (!catalogAvailable()) return null;
+  const terms =
+    kind === "artists"
+      ? Array.from(new Set([artist, primaryArtist(artist)]))
+      : Array.from(new Set([`${artist} ${title}`, `${primaryArtist(artist)} ${cleanTitle(title)}`]));
+  for (const term of terms) {
+    const hits = await catalogSearch(term, kind);
+    if (!hits.length) continue;
+    if (kind === "artists") {
+      const targets = [norm(artist), norm(primaryArtist(artist))];
+      const hit =
+        hits.find((h) => targets.includes(norm(h.name)) && h.artworkUrl) ??
+        hits.find((h) => targets.some((t) => norm(h.name).startsWith(t)) && h.artworkUrl);
+      if (hit) return { artworkUrl100: hit.artworkUrl, artistName: hit.name, primaryGenreName: hit.genre };
+      continue;
+    }
+    const mapped: ItunesResult[] = hits.map((h) => ({
+      artworkUrl100: h.artworkUrl,
+      previewUrl: h.previewUrl,
+      collectionName: kind === "albums" ? h.name : h.albumName,
+      trackName: kind === "songs" ? h.name : undefined,
+      primaryGenreName: h.genre,
+      artistName: h.artistName,
+    }));
+    const hit = pickBestItunes(mapped, artist, kind === "songs" ? title : cleanTitle(title), kind === "songs" ? "song" : "album");
+    if (hit?.artworkUrl100) return hit;
+  }
+  return null;
+}
+
 function upscaleItunesArtwork(url?: string): string | null {
   if (!url) return null;
   return url.replace("100x100bb", "600x600bb");
@@ -72,15 +122,10 @@ async function lookupTrackMetadata(
   artist: string,
   track: string
 ): Promise<ArtworkCacheEntry> {
-  const cacheKey = `track2::${artist.toLowerCase().trim()}::${track.toLowerCase().trim()}`;
+  const cacheKey = `track3::${artist.toLowerCase().trim()}::${track.toLowerCase().trim()}`;
   const cached = getCachedArtwork(cacheKey);
   // Refresh cache if older record lacked previewUrl
   if (cached && cached.previewUrl) return cached;
-
-  const query = encodeURIComponent(`${artist} ${track}`);
-  const res = await fetchWithTimeout(
-    `https://itunes.apple.com/search?term=${query}&media=music&entity=song&limit=15`
-  );
 
   let entry: ArtworkCacheEntry = cached ?? {
     artworkUrl: null,
@@ -89,6 +134,24 @@ async function lookupTrackMetadata(
     genre: null,
     accentColor: pickPalette(artist + track).primary,
   };
+
+  const fromCatalog = await catalogBest("songs", artist, track);
+  if (fromCatalog) {
+    entry = {
+      artworkUrl: fromCatalog.artworkUrl100 ?? null,
+      previewUrl: fromCatalog.previewUrl ?? null,
+      albumName: fromCatalog.collectionName ?? null,
+      genre: fromCatalog.primaryGenreName ?? null,
+      accentColor: entry.accentColor,
+    };
+    setCachedArtwork(cacheKey, entry);
+    return entry;
+  }
+
+  const query = encodeURIComponent(`${artist} ${track}`);
+  const res = await fetchWithTimeout(
+    `https://itunes.apple.com/search?term=${query}&media=music&entity=song&limit=15`
+  );
 
   if (res) {
     try {
@@ -116,14 +179,9 @@ async function lookupAlbumMetadata(
   artist: string,
   album: string
 ): Promise<ArtworkCacheEntry> {
-  const cacheKey = `album2::${artist.toLowerCase().trim()}::${album.toLowerCase().trim()}`;
+  const cacheKey = `album3::${artist.toLowerCase().trim()}::${album.toLowerCase().trim()}`;
   const cached = getCachedArtwork(cacheKey);
   if (cached && cached.artworkUrl) return cached;
-
-  const query = encodeURIComponent(`${artist} ${album}`);
-  const res = await fetchWithTimeout(
-    `https://itunes.apple.com/search?term=${query}&media=music&entity=album&limit=15`
-  );
 
   let entry: ArtworkCacheEntry = cached ?? {
     artworkUrl: null,
@@ -132,6 +190,18 @@ async function lookupAlbumMetadata(
     genre: null,
     accentColor: pickPalette(artist + album).primary,
   };
+
+  const fromCatalog = await catalogBest("albums", artist, album);
+  if (fromCatalog?.artworkUrl100) {
+    entry = { ...entry, artworkUrl: fromCatalog.artworkUrl100, genre: fromCatalog.primaryGenreName ?? entry.genre };
+    setCachedArtwork(cacheKey, entry);
+    return entry;
+  }
+
+  const query = encodeURIComponent(`${primaryArtist(artist)} ${cleanTitle(album)}`);
+  const res = await fetchWithTimeout(
+    `https://itunes.apple.com/search?term=${query}&media=music&entity=album&limit=15`
+  );
 
   if (res) {
     try {
@@ -156,7 +226,7 @@ async function lookupAlbumMetadata(
 }
 
 async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> {
-  const cacheKey = `artist2::${artist.toLowerCase().trim()}`;
+  const cacheKey = `artist3::${artist.toLowerCase().trim()}`;
   const cached = getCachedArtwork(cacheKey);
   if (cached && cached.artworkUrl && cached.previewUrl) return cached;
 
@@ -167,6 +237,19 @@ async function lookupArtistPortrait(artist: string): Promise<ArtworkCacheEntry> 
     genre: null,
     accentColor: pickPalette(artist).primary,
   };
+
+  if (catalogAvailable()) {
+    const [portrait, song] = await Promise.all([catalogBest("artists", artist), catalogBest("songs", artist, "")]);
+    if (portrait?.artworkUrl100) entry.artworkUrl = portrait.artworkUrl100;
+    if (song) {
+      entry.previewUrl = entry.previewUrl ?? song.previewUrl ?? null;
+      entry.genre = entry.genre ?? song.primaryGenreName ?? null;
+    }
+    if (entry.artworkUrl && entry.previewUrl) {
+      setCachedArtwork(cacheKey, entry);
+      return entry;
+    }
+  }
 
   // Deezer public API returns crisp artist portraits without an API key
   if (!entry.artworkUrl) {
@@ -272,6 +355,13 @@ export async function enrichWrappedReport(
       })
     ),
   ]);
+
+  // Albums the search missed can borrow the cover of a top song from the same album
+  for (const alb of cloned.topAlbums) {
+    if (alb.artworkUrl) continue;
+    const t = cloned.topTracks.find((x) => x.artworkUrl && x.album && norm(x.album) === norm(alb.album));
+    if (t) alb.artworkUrl = t.artworkUrl;
+  }
 
   // Match artist previewUrl with their top enriched track if available
   const trackByArtist = new Map<string, string>();

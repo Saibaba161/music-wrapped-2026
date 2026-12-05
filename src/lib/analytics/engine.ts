@@ -1,3 +1,4 @@
+import { leadArtist } from "../artists";
 import {
   PLATFORM_META,
   type EnrichedAlbumStat,
@@ -351,7 +352,8 @@ export function buildWrappedReport(
     pStat.ms += ms;
 
     const tKey = normalizeLookupKey(e.artist, e.track);
-    const aKey = normalizeArtistKey(e.artist);
+    const lead = leadArtist(e.artist);
+    const aKey = normalizeArtistKey(lead);
 
     const tEntry = trackMap.get(tKey) ?? {
       track: e.track,
@@ -381,7 +383,7 @@ export function buildWrappedReport(
     trackMap.set(tKey, tEntry);
 
     const aEntry = artistMap.get(aKey) ?? {
-      artist: e.artist,
+      artist: lead,
       genre: e.genre,
       artworkUrl: e.artworkUrl,
       plays: 0,

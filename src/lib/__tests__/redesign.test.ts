@@ -69,3 +69,33 @@ describe("Last.fm scrobble export", () => {
     expect(bundle.events[0].playedAt).toBe(new Date(1780000000 * 1000).toISOString());
   });
 });
+
+describe("lead artist credit", () => {
+  it("credits collaborations to the lead artist but keeps band names", async () => {
+    const { leadArtist } = await import("../artists");
+    expect(leadArtist("Sushin Shyam, Arivu & Vaasi")).toBe("Sushin Shyam");
+    expect(leadArtist("Sushin Shyam & Rajpriyan")).toBe("Sushin Shyam");
+    expect(leadArtist("Kendrick Lamar & SZA")).toBe("Kendrick Lamar");
+    expect(leadArtist("Drake feat. Rihanna")).toBe("Drake");
+    expect(leadArtist("Simon & Garfunkel")).toBe("Simon & Garfunkel");
+    expect(leadArtist("Earth, Wind & Fire")).toBe("Earth, Wind & Fire");
+    expect(leadArtist("Tyler, The Creator")).toBe("Tyler, The Creator");
+    expect(leadArtist("Florence + The Machine")).toBe("Florence + The Machine");
+    expect(leadArtist("Frank Ocean")).toBe("Frank Ocean");
+  });
+});
+
+describe("story soundtrack", () => {
+  it("gives every card a song, fits the artist card to the artist, and never repeats back to back", async () => {
+    const { storySoundtrack, getCardIds } = await import("../../components/cards/StoryCards");
+    const base = buildWrappedReport(generateDemoSourceBundles(2026), { displayName: "Alex", year: 2026 });
+    // Previews normally come from enrichment; give every top song a fake one
+    const r = { ...base, topTracks: base.topTracks.map((t, i) => ({ ...t, previewUrl: `https://x/${i}.m4a` })) };
+    const ids = getCardIds(r);
+    const sounds = storySoundtrack(ids, r);
+    expect(sounds.every(Boolean)).toBe(true);
+    const ai = ids.indexOf("artist");
+    expect(sounds[ai]!.artist).toBe(r.topArtists[0].artist);
+    for (let i = 1; i < sounds.length; i++) expect(sounds[i]!.previewUrl).not.toBe(sounds[i - 1]!.previewUrl);
+  });
+});

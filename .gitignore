@@ -11,3 +11,4 @@ data/
 .DS_Store
 *.p8
 .vercel
+.env*.local

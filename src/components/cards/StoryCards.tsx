@@ -102,19 +102,30 @@ function Art({
   const [err, setErr] = useState(false);
   const url = proxied(src, proxy);
   if (!url || err) {
-    const initials = alt
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() ?? "")
-      .join("");
+    // No cover: a type-only sleeve in one of our colours, so it reads as designed, not broken
+    const title = alt.replace(/\s*[([].*?[)\]]/g, "").replace(/\s+-\s+(single|ep)$/i, "").trim() || alt;
+    const tones = [
+      ["#2a3cff", "#f5f3ee"],
+      ["#ff4a1c", "#0d0d0f"],
+      ["#ff9ad5", "#0d0d0f"],
+      ["#d4ff3a", "#0d0d0f"],
+      ["#f1e6cf", "#0d0d0f"],
+    ];
+    const [bg, fg] = tones[[...title].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % tones.length];
     return (
       <div
-        className={`flex items-center justify-center overflow-hidden ${className}`}
-        style={{ background: fallback, ...style }}
+        className={`relative overflow-hidden ${className}`}
+        style={{ background: fallback === "#1b1b1f" ? bg : fallback, color: fg, containerType: "inline-size", ...style }}
         aria-label={alt}
       >
-        <span className="display text-white/80" style={{ fontSize: "1.6em" }}>
-          {initials || "♪"}
+        <span
+          className="display absolute inset-x-0 bottom-0 block break-words"
+          style={{ fontSize: title.length > 14 ? "13cqw" : "18cqw", lineHeight: 0.92, padding: "8cqw" }}
+        >
+          {title}
+        </span>
+        <span className="absolute font-mono" style={{ top: "7cqw", left: "8cqw", fontSize: "7cqw", opacity: 0.6 }}>
+          ♪
         </span>
       </div>
     );
@@ -194,12 +205,16 @@ function uniqueCovers(report: WrappedReport, n: number) {
     ...report.topAlbums.map((a) => ({ src: a.artworkUrl, alt: a.album })),
     ...report.topTracks.map((t) => ({ src: t.artworkUrl, alt: t.album || t.track })),
   ];
-  for (const p of pool) {
-    const key = p.src || p.alt;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(p);
-    if (out.length === n) break;
+  // Real artwork first; designed fallbacks only if there isn't enough art to fill the grid
+  for (const withArt of [true, false]) {
+    for (const p of pool) {
+      if (Boolean(p.src) !== withArt) continue;
+      const key = p.src || p.alt;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+      if (out.length === n) return out;
+    }
   }
   return out;
 }
@@ -734,6 +749,8 @@ function SummaryCard({ report }: { report: WrappedReport }) {
   const genre = report.topGenres[0]?.name;
   return (
     <Frame bg="#0d0d0f" color="#f5f3ee">
+      {/* One column that fills the poster: lists take whatever height is left, so there's no dead gap */}
+      <div className="absolute inset-0 flex flex-col" style={{ paddingBottom: cq(15) }}>
       <div className="flex items-start justify-between" style={{ padding: `${cq(7)} ${cq(7)} 0` }}>
         <div className="display" style={{ fontSize: cq(9) }}>
           {firstName(report.displayName)}
@@ -749,16 +766,16 @@ function SummaryCard({ report }: { report: WrappedReport }) {
           <Art key={i} src={c.src} alt={c.alt} className="aspect-square w-full" />
         ))}
       </div>
-      <div className="grid grid-cols-2" style={{ padding: `${cq(8)} ${cq(7)} 0`, gap: cq(5) }}>
+      <div className="grid min-h-0 flex-1 grid-cols-2" style={{ padding: `${cq(7)} ${cq(7)} ${cq(5)}`, gap: cq(5) }}>
         {[
           ["Top artists", report.topArtists.slice(0, 5).map((a) => a.artist)],
           ["Top songs", report.topTracks.slice(0, 5).map((t) => t.track)],
         ].map(([title, items]) => (
-          <div key={title as string} className="min-w-0">
+          <div key={title as string} className="flex min-w-0 flex-col">
             <Kicker style={{ opacity: 0.6, fontSize: cq(2.6) }}>{title as string}</Kicker>
-            <ol style={{ marginTop: cq(2.4) }}>
+            <ol className="flex flex-1 flex-col justify-around" style={{ marginTop: cq(2.4) }}>
               {(items as string[]).map((name, i) => (
-                <li key={i} className="flex min-w-0" style={{ gap: cq(2), fontSize: cq(4.4), lineHeight: 1.65 }}>
+                <li key={i} className="flex min-w-0 items-baseline" style={{ gap: cq(2), fontSize: cq(4.8), lineHeight: 1.25 }}>
                   <span className="font-mono tnum" style={{ opacity: 0.5 }}>
                     {i + 1}
                   </span>
@@ -769,7 +786,7 @@ function SummaryCard({ report }: { report: WrappedReport }) {
           </div>
         ))}
       </div>
-      <div className="absolute inset-x-0" style={{ bottom: cq(15), padding: `0 ${cq(7)}` }}>
+      <div style={{ padding: `0 ${cq(7)}` }}>
         <div className="grid grid-cols-2" style={{ gap: cq(5), borderTop: "1px solid rgba(245,243,238,.25)", paddingTop: cq(4) }}>
           <div>
             <Kicker style={{ opacity: 0.6, fontSize: cq(2.6) }}>Minutes</Kicker>
@@ -792,6 +809,7 @@ function SummaryCard({ report }: { report: WrappedReport }) {
             </span>
           ))}
         </div>
+      </div>
       </div>
       <Foot report={report} />
     </Frame>
@@ -826,22 +844,64 @@ export function StoryCard({ id, report }: { id: CardId; report: WrappedReport })
 }
 
 /** The track a card is "about", for 30-second previews in the story player. */
-export function cardTrack(id: CardId, report: WrappedReport) {
-  const pick = (name?: string) => report.topTracks.find((t) => t.track === name);
-  const t =
-    id === "artist"
-      ? pick(report.topArtists[0]?.topTrack) ?? report.topTracks.find((x) => x.artist === report.topArtists[0]?.artist)
-      : id === "bigday"
-      ? pick(report.streaks.bingeRecord?.track ?? report.streaks.biggestDay?.topTrack)
-      : id === "obsession"
-      ? undefined
-      : id === "clock"
-      ? pick(report.quirks.lateNightAnthem?.track)
-      : report.topTracks[0];
-  if (id === "obsession" && report.quirks.forgottenObsession?.previewUrl) {
-    const o = report.quirks.forgottenObsession;
-    return { title: o.track, artist: o.artist, artworkUrl: o.artworkUrl, previewUrl: o.previewUrl! };
-  }
-  if (!t?.previewUrl) return null;
-  return { title: t.track, artist: t.artist, artworkUrl: t.artworkUrl, previewUrl: t.previewUrl };
+export interface CardSound {
+  title: string;
+  artist: string;
+  artworkUrl?: string;
+  previewUrl: string;
+}
+
+/**
+ * One song per card, like a mixtape: each card gets the song that belongs to it (your #1 artist's
+ * top song, your late-night anthem, the song from your biggest day…), never the same song twice in a
+ * row, and anything left over is filled from your top songs. Cards with no fitting song keep the
+ * previous one playing instead of going silent.
+ */
+export function storySoundtrack(ids: CardId[], report: WrappedReport): (CardSound | null)[] {
+  const playable = report.topTracks.filter((t) => t.previewUrl);
+  const toSound = (t?: { track: string; artist: string; artworkUrl?: string; previewUrl?: string }) =>
+    t?.previewUrl ? { title: t.track, artist: t.artist, artworkUrl: t.artworkUrl, previewUrl: t.previewUrl } : null;
+  const byName = (name?: string) => {
+    if (!name) return undefined;
+    const [track, artist] = name.split(" — ");
+    return playable.find((t) => t.track === track && (!artist || t.artist === artist));
+  };
+  const peakEra = [...report.monthlyEras].sort((a, b) => b.plays - a.plays)[0];
+  const secondPlatform = report.platforms[1]?.platform;
+  const topArtist = report.topArtists[0]?.artist;
+  type T = { track: string; artist: string; artworkUrl?: string; previewUrl?: string } | undefined;
+  const of = (...xs: T[]) => xs.filter((x): x is NonNullable<T> => Boolean(x?.previewUrl));
+
+  // Candidates per card, best first
+  const wish: Record<CardId, NonNullable<T>[]> = {
+    cover: of(playable[2], playable[0]),
+    minutes: of(playable[1], playable[0]),
+    apps: of(playable.find((t) => t.dominantPlatform === secondPlatform), playable[3]),
+    artist: of(byName(report.topArtists[0]?.topTrack), ...playable.filter((t) => t.artist === topArtist)),
+    songs: of(playable[0]),
+    clock: of(byName(report.quirks.lateNightAnthem?.track), report.quirks.lateNightAnthem),
+    eras: of(byName(peakEra?.topTrack), playable[4]),
+    bigday: of(byName(report.streaks.bingeRecord?.track), byName(report.streaks.biggestDay?.topTrack)),
+    obsession: of(report.quirks.forgottenObsession),
+    streak: of(playable[3], playable[5]),
+    summary: of(playable[0]),
+  };
+
+  const used = new Set<string>();
+  let prev: string | undefined;
+  return ids.map((id) => {
+    const c = wish[id];
+    // A fresh song that fits the card; else one that fits even if heard before (never twice in a row,
+    // except the finale reprising your #1); else any song not heard yet.
+    const pick =
+      c.find((t) => !used.has(t.previewUrl!)) ??
+      c.find((t) => t.previewUrl !== prev || id === "summary") ??
+      playable.find((t) => !used.has(t.previewUrl!));
+    const sound = toSound(pick);
+    if (sound) {
+      used.add(sound.previewUrl);
+      prev = sound.previewUrl;
+    }
+    return sound;
+  });
 }
