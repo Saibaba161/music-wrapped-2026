@@ -162,7 +162,8 @@ export function StoryPlayer({
     }, 260);
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (touchX.current === null) return;
+    // A mouse moving with no button down is hovering, not dragging
+    if (touchX.current === null || (e.pointerType === "mouse" && e.buttons === 0)) return;
     const dx = e.clientX - touchX.current;
     if (Math.abs(dx) < 8) return;
     // A swipe, not a hold: don't pause, and let the card move with the finger (stiffer past the edges)
@@ -176,6 +177,9 @@ export function StoryPlayer({
     if (holdRef.current) clearTimeout(holdRef.current);
     holdRef.current = null;
     settle();
+    // Every lift ends the drag, or the card keeps following the mouse afterwards
+    const startX = touchX.current ?? e.clientX;
+    touchX.current = null;
     if (unlockSound()) {
       heldRef.current = false;
       setPaused(false);
@@ -186,8 +190,6 @@ export function StoryPlayer({
       setPaused(false);
       return;
     }
-    const startX = touchX.current ?? e.clientX;
-    touchX.current = null;
     const dx = e.clientX - startX;
     if (Math.abs(dx) > 50) {
       go(dx < 0 ? 1 : -1);
@@ -397,6 +399,16 @@ export function StoryPlayer({
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
+                onPointerLeave={(e) => {
+                  // A mouse let go outside the card: put the card back
+                  if (e.pointerType !== "mouse" || touchX.current === null) return;
+                  touchX.current = null;
+                  settle();
+                  if (holdRef.current) clearTimeout(holdRef.current);
+                  holdRef.current = null;
+                  if (heldRef.current) setPaused(false);
+                  heldRef.current = false;
+                }}
                 onPointerCancel={() => {
                   touchX.current = null;
                   settle();
