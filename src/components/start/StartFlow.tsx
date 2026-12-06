@@ -30,6 +30,19 @@ declare global {
   }
 }
 
+type MusicKitInstance = { authorize: () => Promise<string> };
+
+/** Rejects if `p` hasn't settled in `ms`. */
+function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(message)), ms);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e))
+    );
+  });
+}
+
 function loadMusicKitScript(): Promise<void> {
   return new Promise((resolve, reject) => {
     if (window.MusicKit) return resolve();
@@ -37,9 +50,50 @@ function loadMusicKitScript(): Promise<void> {
     script.src = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Couldn’t load Apple Music sign-in."));
+    script.onerror = () => reject(new Error("Couldn’t load Apple Music sign-in. Check your connection and try again."));
     document.head.appendChild(script);
   });
+}
+
+/**
+ * Gets Apple's sign-in ready before the tap. Phones only open a pop-up straight from a tap, so if
+ * the token and script load after it, Apple's window is quietly blocked and sign-in waits forever.
+ */
+let musicKitReady: Promise<MusicKitInstance> | null = null;
+let musicKitInstance: MusicKitInstance | null = null;
+function prepareMusicKit(): Promise<MusicKitInstance> {
+  musicKitReady ??= (async () => {
+    const tokenRes = await within(fetch("/api/apple/token"), 15_000, "Apple Music sign-in is slow to start. Try again.");
+    const tokenData = (await tokenRes.json()) as { developerToken?: string };
+    if (!tokenRes.ok || !tokenData.developerToken) throw new Error("Apple Music sign-in isn’t available right now.");
+    await within(loadMusicKitScript(), 20_000, "Couldn’t load Apple Music sign-in. Check your connection and try again.");
+    if (!window.MusicKit) throw new Error("Apple Music sign-in didn’t start.");
+    const mk = await within(
+      Promise.resolve(
+        window.MusicKit.configure({ developerToken: tokenData.developerToken, app: { name: "Wrapped 26", build: "2026.2.0" } })
+      ),
+      15_000,
+      "Apple Music sign-in didn’t start. Try again."
+    );
+    musicKitInstance = mk;
+    return mk;
+  })().catch((err) => {
+    musicKitReady = null; // let the next tap start over
+    throw err;
+  });
+  return musicKitReady;
+}
+
+/** A line in the server log for each sign-in step, so a stuck sign-in shows where it stopped. Never the token. */
+function logAppleStep(step: string, ms?: number) {
+  try {
+    const body = JSON.stringify({ step, ms: ms === undefined ? undefined : Math.round(ms) });
+    if (!navigator.sendBeacon?.("/api/apple/event", new Blob([body], { type: "application/json" }))) {
+      void fetch("/api/apple/event", { method: "POST", body, keepalive: true }).catch(() => {});
+    }
+  } catch {
+    // logging is best effort
+  }
 }
 
 const PLATFORM_TO_APP: Partial<Record<MusicPlatform, AppId>> = {
@@ -631,6 +685,9 @@ export function StartFlow({
   const [busy, setBusy] = useState<null | "files" | "apple" | "user" | "build">(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [appleStep, setAppleStep] = useState<"auth" | "sync">("auth");
+  const [appleStuck, setAppleStuck] = useState(false);
+  const appleAttempt = useRef(0);
 
   const methods = useMemo(
     // The recommended way leads and is picked by default
@@ -661,6 +718,11 @@ export function StartFlow({
   useEffect(() => {
     setError(null);
   }, [current, method?.id]);
+
+  // Get Apple's sign-in ready as soon as the button is on screen, so the tap opens it straight away
+  useEffect(() => {
+    if (method?.kind === "signin") prepareMusicKit().catch(() => {});
+  }, [method?.kind]);
 
   const addBundles = useCallback((incoming: SourceBundle[]) => {
     setBundles((prev) => {
@@ -704,33 +766,63 @@ export function StartFlow({
       setInAppAsk(true);
       return;
     }
+    const attempt = ++appleAttempt.current;
+    const live = () => appleAttempt.current === attempt;
     setError(null);
+    setAppleStuck(false);
     setBusy("apple");
+    setAppleStep("auth");
+    const started = performance.now();
+    // Offer a way out if Apple's window never comes back
+    const stuckTimer = setTimeout(() => live() && setAppleStuck(true), 12_000);
     try {
-      const tokenRes = await fetch("/api/apple/token");
-      const tokenData = (await tokenRes.json()) as { developerToken?: string };
-      if (!tokenRes.ok || !tokenData.developerToken) throw new Error("Apple Music sign-in isn’t available right now.");
-      await loadMusicKitScript();
-      if (!window.MusicKit) throw new Error("Apple Music sign-in didn’t start.");
-      const mk = await window.MusicKit.configure({
-        developerToken: tokenData.developerToken,
-        app: { name: "Wrapped 26", build: "2026.2.0" },
-      });
-      const musicUserToken = await mk.authorize();
+      // Ready already: open Apple's window in this same tap, before any waiting
+      const authorizing = musicKitInstance ? musicKitInstance.authorize() : prepareMusicKit().then((mk) => mk.authorize());
+      logAppleStep(musicKitInstance ? "authorize" : "authorize-cold");
+      const musicUserToken = await authorizing;
+      if (!live()) return;
       if (!musicUserToken) throw new Error("Sign-in was cancelled.");
-      const res = await fetch("/api/apple/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ musicUserToken, year: 2026 }),
-      });
-      const data = (await res.json()) as { bundle?: SourceBundle; error?: string };
+      logAppleStep("authorized", performance.now() - started);
+      setAppleStep("sync");
+      setAppleStuck(false);
+      const res = await within(
+        fetch("/api/apple/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ musicUserToken, year: 2026 }),
+        }),
+        45_000,
+        "Apple took too long to send your Replay. Try again."
+      );
+      const data = (await res.json().catch(() => ({}))) as { bundle?: SourceBundle; error?: string };
+      if (!live()) return;
       if (!res.ok || !data.bundle) throw new Error(data.error || "We couldn’t load your Apple Music history.");
       addBundles([data.bundle]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Apple Music sign-in failed.");
+      if (!live()) return;
+      const message = err instanceof Error ? err.message : "";
+      logAppleStep(`failed:${message.slice(0, 60)}`, performance.now() - started);
+      setError(
+        /cancel|denied|closed/i.test(message) && !/Sign-in was cancelled/.test(message)
+          ? "Sign-in was cancelled."
+          : message || "Apple Music sign-in failed."
+      );
     } finally {
-      setBusy(null);
+      clearTimeout(stuckTimer);
+      if (live()) {
+        setBusy(null);
+        setAppleStuck(false);
+      }
     }
+  };
+
+  /** Apple's window was blocked or closed without telling us: drop this try and start fresh. */
+  const resetAppleSignIn = () => {
+    appleAttempt.current++;
+    logAppleStep("stuck-reset");
+    setBusy(null);
+    setAppleStuck(false);
+    setError("Apple’s sign-in window didn’t finish. Tap the button again. If nothing opens, allow pop-ups for this site, or open the link in Chrome or Safari.");
   };
 
   const handleUsername = async () => {
@@ -811,15 +903,34 @@ export function StartFlow({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => handleAppleSignIn()}
-            disabled={busy === "apple"}
-            className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper transition hover:bg-ink-2 active:scale-[0.98] disabled:opacity-60 sm:w-auto"
-          >
-            {busy === "apple" ? <Loader2 className="h-5 w-5 animate-spin" /> : <AppIcon app="apple" size={22} />}
-            {busy === "apple" ? "Getting your Replay…" : "Sign in with Apple Music"}
-          </button>
+          <div>
+            <button
+              type="button"
+              onClick={() => handleAppleSignIn()}
+              disabled={busy === "apple"}
+              className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper transition hover:bg-ink-2 active:scale-[0.98] disabled:opacity-60 sm:w-auto"
+            >
+              {busy === "apple" ? <Loader2 className="h-5 w-5 animate-spin" /> : <AppIcon app="apple" size={22} />}
+              {busy !== "apple" ? "Sign in with Apple Music" : appleStep === "auth" ? "Waiting for Apple…" : "Getting your Replay…"}
+            </button>
+            <AnimatePresence>
+              {busy === "apple" && appleStuck && (
+                <motion.p
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="mt-3 overflow-hidden text-[14px] leading-snug text-ink/70"
+                >
+                  {appleStep === "auth"
+                    ? "Finish signing in in Apple’s window. Didn’t see one? "
+                    : "Still waiting on Apple. "}
+                  <button type="button" onClick={resetAppleSignIn} className="font-semibold text-ink underline underline-offset-4">
+                    Try again
+                  </button>
+                </motion.p>
+              )}
+            </AnimatePresence>
+          </div>
         ))}
 
       {method.kind === "file" && (
