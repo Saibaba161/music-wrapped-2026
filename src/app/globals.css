@@ -96,6 +96,12 @@
   scrollbar-width: none;
 }
 
+/* A thin bar in the text colour on a clear track, instead of the grey system one */
+.soft-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 28%, transparent) transparent;
+}
+
 @keyframes marquee {
   from {
     transform: translateX(0);

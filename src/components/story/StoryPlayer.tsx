@@ -293,7 +293,7 @@ export function StoryPlayer({
           /* ------------------------------ Finale ------------------------------ */
           <motion.div
             key="finale"
-            className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto"
+            className="soft-scrollbar relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto"
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
