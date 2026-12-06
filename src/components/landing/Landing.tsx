@@ -294,7 +294,7 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
       <section className="mx-auto grid max-w-[1240px] items-center gap-14 px-4 pb-20 pt-10 max-xl:overflow-x-clip sm:px-6 sm:pt-16 lg:grid-cols-[1.25fr_1fr] lg:gap-10 lg:pb-28">
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-ink/60">
-            {APPS.slice(0, 4).map((a) => (
+            {APPS.filter((a) => a.id !== "other").map((a) => (
               <span key={a.id} className="inline-flex items-center gap-1.5">
                 <AppIcon app={a.id} size={18} />
                 {a.name}
@@ -311,12 +311,12 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
 
           <div className="mt-10">
             <p className="text-[14px] font-semibold">Start with the app you use most</p>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {APPS.slice(0, 4).map((a) => (
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {APPS.map((a) => (
                 <Link
                   key={a.id}
                   href={`/start?app=${a.id}`}
-                  className="group relative flex min-h-[104px] flex-col justify-between rounded-[16px] border border-line bg-white/60 p-4 transition hover:-translate-y-0.5 hover:border-ink hover:bg-white"
+                  className="group relative flex min-h-[104px] flex-col justify-between rounded-[16px] border border-line bg-white/60 p-4 transition hover:-translate-y-0.5 hover:border-ink hover:bg-white sm:min-h-[68px] sm:flex-row sm:items-center sm:justify-start sm:gap-3 sm:pr-8"
                 >
                   <AppIcon app={a.id} size={36} />
                   <span className="block text-[15px] font-semibold leading-tight">{a.name}</span>
