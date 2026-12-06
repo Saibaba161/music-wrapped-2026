@@ -922,7 +922,7 @@ export function StartFlow({
                   className="mt-3 overflow-hidden text-[14px] leading-snug text-ink/70"
                 >
                   {appleStep === "auth"
-                    ? "Finish signing in in Apple’s window. Didn’t see one? "
+                    ? "Finish in Apple’s window. Didn’t see one? "
                     : "Still waiting on Apple. "}
                   <button type="button" onClick={resetAppleSignIn} className="font-semibold text-ink underline underline-offset-4">
                     Try again
