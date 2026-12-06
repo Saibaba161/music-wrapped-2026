@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: process.cwd(),
+  // The link-preview images read these fonts from disk
+  outputFileTracingIncludes: {
+    "/opengraph-image": ["./src/app/og-fonts/**"],
+    "/w/[slug]/opengraph-image": ["./src/app/og-fonts/**"],
+  },
   images: {
     unoptimized: true,
     remotePatterns: [
