@@ -38,6 +38,66 @@ export function Brand({ dark = false }: { dark?: boolean }) {
   );
 }
 
+/*
+ * Telugu and Tamil. The preview renderer can't join letters in these scripts (conjuncts break
+ * apart, vowel signs land on the wrong side), so text in them is drawn by sharp, which shapes
+ * them properly, and placed in the preview as a picture.
+ */
+const SCRIPTS = [
+  { test: /[ఀ-౿]/, display: ["noto-telugu-condensed-800", "Noto Sans Telugu Condensed ExtraBold"], text: ["noto-telugu-600", "Noto Sans Telugu SemiBold"] },
+  { test: /[஀-௿]/, display: ["noto-tamil-condensed-800", "Noto Sans Tamil Condensed ExtraBold"], text: ["noto-tamil-600", "Noto Sans Tamil SemiBold"] },
+] as const;
+
+export type OgText = { text: string } | { src: string; width: number; height: number };
+
+const escapeMarkup = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * Plain text when the preview fonts can draw it. Telugu or Tamil comes back as a picture at about
+ * `size` px, no wider than `maxWidth`. If the picture can't be made, returns null so the caller can
+ * leave that text out rather than show it broken.
+ */
+export async function ogText(
+  text: string,
+  { size, color, style, maxWidth }: { size: number; color: string; style: "display" | "text"; maxWidth?: number }
+): Promise<OgText | null> {
+  const script = SCRIPTS.find((s) => s.test.test(text));
+  if (!script) return { text };
+  try {
+    const sharp = (await import("sharp")).default;
+    const [file, family] = script[style];
+    // Drawn at twice the size so it stays sharp when the preview scales it
+    const { data, info } = await sharp({
+      text: {
+        text: `<span foreground="${color}">${escapeMarkup(text)}</span>`,
+        font: `${family} ${size * 2}`,
+        fontfile: join(dir, `${file}.ttf`),
+        rgba: true,
+        dpi: 72,
+      },
+    })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    let width = info.width / 2;
+    let height = info.height / 2;
+    if (maxWidth && width > maxWidth) {
+      height = (height * maxWidth) / width;
+      width = maxWidth;
+    }
+    return { src: `data:image/png;base64,${data.toString("base64")}`, width: Math.round(width), height: Math.round(height) };
+  } catch (err) {
+    console.error("[og] couldn’t draw", style, "text:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** Shows an `ogText` result: the text itself, or its picture. */
+export function OgRun({ t, style }: { t: OgText; style?: React.CSSProperties }) {
+  if ("text" in t) return <span style={style}>{t.text}</span>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={t.src} width={t.width} height={t.height} alt="" />;
+}
+
 export const APP_DOTS = [
   { name: "Apple Music", color: "#fa2d48" },
   { name: "YouTube Music", color: "#ff0033" },

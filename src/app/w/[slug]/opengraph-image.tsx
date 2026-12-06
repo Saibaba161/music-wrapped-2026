@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getWrappedReport } from "@/lib/db";
 import { getDemoReport, isDemoSlug } from "@/lib/demo/demoReport";
-import { Brand, INK, LIME, PAPER, ogFonts } from "@/lib/og";
+import { Brand, INK, LIME, OgRun, PAPER, ogFonts, ogText, type OgText } from "@/lib/og";
 
 export const runtime = "nodejs";
 export const size = { width: 1200, height: 630 };
@@ -21,10 +21,10 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
   ).slice(0, 4) as string[];
   const withArt = covers.length > 0;
   // As many top artists as fit on one line beside the card
-  const artists: string[] = [];
+  const picked: string[] = [];
   for (const a of r?.topArtists.slice(0, 3) ?? []) {
-    if (artists.length && [...artists, a.artist].join(" · ").length > (withArt ? 42 : 80)) break;
-    artists.push(a.artist);
+    if (picked.length && [...picked, a.artist].join(" · ").length > (withArt ? 42 : 80)) break;
+    picked.push(a.artist);
   }
 
   // Long names shrink to fit the column
@@ -32,13 +32,23 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
   const nameSize = Math.min(168, Math.floor(column / (Math.max(name.length, 4) * 0.5)));
   const display = { fontFamily: "Display", fontWeight: 800 } as const;
 
+  // Telugu and Tamil come back as pictures; anything that can't be drawn is left out
+  const [nameRun, cardName, ...artistRuns] = await Promise.all([
+    ogText(name, { size: 128, color: INK, style: "display", maxWidth: column }),
+    first ? ogText(first, { size: 17, color: PAPER, style: "text", maxWidth: 180 }) : null,
+    ...picked.map((a) => ogText(a, { size: 26, color: INK, style: "text", maxWidth: column })),
+  ]);
+  const artists = artistRuns.filter((a): a is OgText => a !== null);
+
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", background: LIME, color: INK, fontFamily: "Geist", position: "relative", overflow: "hidden" }}>
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "52px 0 52px 64px", width: withArt ? 680 : 1136 }}>
           <Brand />
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ ...display, fontSize: nameSize, lineHeight: 0.88, letterSpacing: -3 }}>{name}</div>
+            <div style={{ display: "flex", ...display, fontSize: nameSize, lineHeight: 0.88, letterSpacing: -3, marginBottom: nameRun && "src" in nameRun ? 4 : 0 }}>
+              <OgRun t={nameRun ?? { text: "My" }} />
+            </div>
             <div style={{ ...display, fontSize: 168, lineHeight: 0.88, letterSpacing: -3 }}>{`${year}.`}</div>
             {minutes && (
               <div style={{ display: "flex", marginTop: 26 }}>
@@ -52,7 +62,14 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
           {artists.length > 0 ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ fontFamily: "Mono", fontSize: 16, letterSpacing: 1.5, opacity: 0.6 }}>TOP ARTISTS</div>
-              <div style={{ display: "flex", fontSize: 26, fontWeight: 600, letterSpacing: -0.3 }}>{artists.join("  ·  ")}</div>
+              <div style={{ display: "flex", alignItems: "center", fontSize: 26, fontWeight: 600, letterSpacing: -0.3 }}>
+                {artists.map((a, i) => (
+                  <div key={i} style={{ display: "flex", alignItems: "center" }}>
+                    {i > 0 && <span style={{ margin: "0 10px" }}>·</span>}
+                    <OgRun t={a} />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : (
             <div style={{ display: "flex", fontSize: 24, fontWeight: 500, opacity: 0.7 }}>Your year in music, from every app.</div>
@@ -79,7 +96,9 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
           >
             <div style={{ display: "flex", justifyContent: "space-between", color: PAPER, fontSize: 17, fontWeight: 600 }}>
               <span>Wrapped ’26</span>
-              <span style={{ opacity: 0.55 }}>{first || "Your 2026"}</span>
+              <div style={{ display: "flex", opacity: 0.55 }}>
+                <OgRun t={cardName ?? { text: "Your 2026" }} />
+              </div>
             </div>
             {covers.length >= 4 ? (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 24 }}>
