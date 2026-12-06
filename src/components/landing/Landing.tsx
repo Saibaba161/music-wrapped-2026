@@ -188,15 +188,15 @@ function WaveSection({ report }: { report: WrappedReport }) {
 function PrivacySection() {
   const uses = [
     "Song, artist and album names",
-    "When each play happened",
-    "How long you listened",
-    "Which app it came from",
+    "When each play happened, and for how long",
+    "What we fetch when you sign in or give a username (Apple Music, Last.fm, ListenBrainz). Kept 60 days so you can add more later",
+    "Your email, only if you ask for a reminder. One tap in any email deletes it",
   ];
   const never = [
     "Your passwords or logins",
     "Your files (they’re opened in your browser)",
     "Searches, likes, messages, payments",
-    "Your name or email",
+    "Ads or trackers. There aren’t any",
   ];
   return (
     <section id="privacy" className="scroll-mt-16 border-t border-line">
@@ -205,8 +205,8 @@ function PrivacySection() {
           <p className="font-medium text-[13px] text-ink/55">Privacy</p>
           <h2 className="display mt-4 text-[52px] sm:text-[72px]">We read your plays. Nothing else.</h2>
           <p className="mt-6 max-w-[460px] text-[17px] leading-relaxed text-ink/70">
-            Your export is unzipped and read right in your browser. Only the list of plays is used to build your
-            Wrapped, and it’s saved only when you make a share link.
+            Your export is unzipped and read right in your browser. Only the list of plays is sent to build your
+            Wrapped, and what we keep is the Wrapped itself, at your share link.
           </p>
         </div>
         <div className="grid gap-8 sm:grid-cols-2">
