@@ -4,11 +4,13 @@ import { AppIcon } from "@/components/AppIcon";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, Pause, Play, Share } from "lucide-react";
+import { motion } from "framer-motion";
 import type { WrappedReport } from "@/lib/types";
 import type { MusicPlatform } from "@/lib/types";
 import { Logo, SiteFooter } from "@/components/site/Site";
 import { StoryCard, getCardIds, rankingsOnly, CARD_LABELS, type CardId } from "@/components/cards/StoryCards";
 import { YearWaveform } from "@/components/YearWaveform";
+import { FullYearCard } from "@/components/FullYearCard";
 import { useAudioPreview } from "@/components/AudioPreviewContext";
 import { DAY_NAMES, MONTHS, firstName, fmt, hourLabel, shortDate, songTitle, albumTitle } from "@/lib/format";
 
@@ -42,8 +44,15 @@ function Section({
   className?: string;
 }) {
   return (
-    <section id={id} className={`mx-auto max-w-[1240px] scroll-mt-20 px-4 py-16 sm:px-6 sm:py-24 ${className}`}>
-      <div className="mb-10 flex flex-col justify-between gap-4 border-t-2 border-ink pt-5 sm:flex-row sm:items-end">
+    <motion.section
+      id={id}
+      initial={{ opacity: 0, y: 36 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-80px" }}
+      transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+      className={`mx-auto max-w-[1240px] scroll-mt-20 px-4 py-14 sm:px-6 sm:py-24 ${className}`}
+    >
+      <div className="mb-8 flex flex-col justify-between gap-4 sm:mb-10 sm:flex-row sm:items-end">
         <div>
           <p className="font-medium text-[13px] text-ink/55">{kicker}</p>
           <h2 className="display mt-3 text-[44px] sm:text-[68px]">{title}</h2>
@@ -51,7 +60,7 @@ function Section({
         {aside}
       </div>
       {children}
-    </section>
+    </motion.section>
   );
 }
 
@@ -120,7 +129,7 @@ export function ReportPage({
   return (
     <div className="min-h-screen">
       {/* Nav */}
-      <header className="sticky top-0 z-30 border-b border-line bg-paper/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 bg-paper/80 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:px-6">
           <Logo />
           <div className="flex items-center gap-2">
@@ -204,25 +213,13 @@ export function ReportPage({
       {/* Stat strip */}
       {ranked ? (
         <section className="mx-auto max-w-[1240px] px-4 sm:px-6">
-          <div className="flex flex-col gap-4 rounded-[20px] bg-ink p-6 text-paper sm:flex-row sm:items-center sm:justify-between sm:p-8">
-            <div>
-              <p className="display text-[32px] leading-[0.95] sm:text-[40px]">Ranked by your Apple Music Replay.</p>
-              <p className="mt-2 max-w-[560px] text-[15px] text-paper/65">
-                Apple shares your top songs, artists and albums when you sign in, but not minutes or when you listened.
-                Add your full history to get those too.
-              </p>
-            </div>
-            <Link
-              href="/start?app=apple"
-              className="inline-flex shrink-0 items-center gap-2 self-start rounded-full bg-lime px-6 py-3.5 text-[15px] font-semibold text-ink sm:self-auto"
-            >
-              Add full history <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+          {/* The maker sees how to get the rest; visitors see what these rankings are */}
+          <FullYearCard report={report} />
+          <p className="mt-3 text-[13px] text-ink/50">Ranked by Apple Music Replay, for the whole of {report.year}.</p>
         </section>
       ) : (
       <section className="mx-auto max-w-[1240px] px-4 sm:px-6">
-        <dl className="grid grid-cols-2 border-t-2 border-ink sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {[
             ["Minutes", fmt(h.totalMinutes)],
             ["Hours", fmt(h.totalHours)],
@@ -231,10 +228,17 @@ export function ReportPage({
             ["Songs", fmt(h.uniqueTracks)],
             ["Days with music", fmt(h.activeDays)],
           ].map(([k, v], i) => (
-            <div key={k} className={`border-b border-line py-5 ${i % 2 === 1 ? "pl-4" : ""} sm:pl-0 lg:border-r lg:px-4 lg:first:pl-0 lg:last:border-r-0`}>
+            <motion.div
+              key={k}
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: i * 0.05, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              className="rounded-[20px] bg-white/65 px-4 py-4 sm:px-5"
+            >
               <dt className="text-[13px] text-ink/55">{k}</dt>
-              <dd className="display mt-1 text-[40px] tnum sm:text-[48px]">{v}</dd>
-            </div>
+              <dd className="display mt-1 text-[36px] tnum sm:text-[48px]">{v}</dd>
+            </motion.div>
           ))}
         </dl>
         {h.estimatedFlag && (
@@ -282,7 +286,7 @@ export function ReportPage({
               {report.topArtists.slice(1, 10).map((a) => (
                 <li
                   key={a.artist}
-                  className={`grid items-center gap-3 border-b border-line py-3 ${ranked ? "grid-cols-[36px_44px_1fr]" : "grid-cols-[36px_44px_1fr_auto]"}`}
+                  className={`-mx-2 grid items-center gap-3 rounded-[16px] px-2 py-2.5 transition-colors hover:bg-white/70 active:bg-white/70 ${ranked ? "grid-cols-[36px_44px_1fr]" : "grid-cols-[36px_44px_1fr_auto]"}`}
                 >
                   <span className="display text-[26px] tnum">{a.rank}</span>
                   <Img src={a.artworkUrl} alt={a.artist} className="h-11 w-11 rounded-full" />
@@ -311,7 +315,7 @@ export function ReportPage({
           {report.topTracks.slice(0, 10).map((t) => (
             <li
               key={`${t.track}-${t.artist}`}
-              className={`grid items-center gap-3 border-b border-line py-3 ${ranked ? "grid-cols-[32px_56px_1fr_auto]" : "grid-cols-[32px_56px_1fr_auto_auto]"}`}
+              className={`-mx-2 grid items-center gap-3 rounded-[16px] px-2 py-2.5 transition-colors hover:bg-white/70 active:bg-white/70 ${ranked ? "grid-cols-[32px_56px_1fr_auto]" : "grid-cols-[32px_56px_1fr_auto_auto]"}`}
             >
               <span className="display text-[26px] tnum">{t.rank}</span>
               <Img src={t.artworkUrl} alt={t.album || t.track} className="h-14 w-14 rounded-[6px]" />
@@ -332,9 +336,9 @@ export function ReportPage({
       {/* Albums */}
       {report.topAlbums.length >= 4 && (
         <Section kicker="Top albums" title="Front to back.">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-6">
             {report.topAlbums.slice(0, 6).map((a) => (
-              <figure key={`${a.album}-${a.artist}`}>
+              <figure key={`${a.album}-${a.artist}`} className="w-[62%] shrink-0 snap-start sm:w-auto">
                 <div className="relative">
                   <Img src={a.artworkUrl} alt={a.album} className="aspect-square w-full rounded-[8px]" />
                   <span className="absolute left-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-ink px-2 font-mono text-[12px] text-paper">
@@ -371,7 +375,7 @@ export function ReportPage({
         </div>
         <div className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
           {report.platforms.map((p) => (
-            <div key={p.platform} className="border-t border-line pt-4">
+            <div key={p.platform} className="rounded-[20px] bg-white/65 p-4">
               <div className="flex items-baseline justify-between">
                 <span className="flex items-center gap-2 text-[17px] font-semibold">
                   <Dot platform={p.platform} /> {p.name}

@@ -5,23 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  CalendarPlus,
-  Check,
-  Clock,
-  FileUp,
-  Loader2,
-  Plus,
-  X,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, FileUp, Loader2, X } from "lucide-react";
 import type { ConnectorStatus, MusicPlatform, SourceBundle, WrappedReport } from "@/lib/types";
 import { parseUploadedFiles } from "@/lib/parsers";
 import { packJson } from "@/lib/packedJson";
 import { saveReportLocally } from "@/lib/shareCodec";
-import { downloadExportReminder } from "@/lib/calendarReminder";
+import { ReminderForm } from "@/components/ReminderForm";
+import { saveOwnerToken } from "@/lib/owner";
 import { APPS, appById, type AppId } from "@/lib/apps";
 import { isTouchDevice, type Device } from "@/lib/device";
 import { InAppSignInSheet, useInAppBrowser } from "@/components/InAppNotice";
@@ -546,14 +536,27 @@ function Building({ bundles, plays }: { bundles: SourceBundle[]; plays: number }
 
 /* ------------------------------ Flow ------------------------------ */
 
+const ease = [0.22, 1, 0.36, 1] as const;
+const spring = { type: "spring", stiffness: 380, damping: 34, mass: 0.9 } as const;
+
+/** Where a reminder email or a "finish" link brought someone back */
+export interface FinishLink {
+  slug?: string;
+  ownerToken?: string;
+  reminderId?: string;
+  reminderToken?: string;
+}
+
 export function StartFlow({
   initialApp,
   status,
   device: serverDevice = "desktop",
+  finish,
 }: {
   initialApp?: AppId;
   status: ConnectorStatus;
   device?: Device;
+  finish?: FinishLink;
 }) {
   // iPads ask for desktop sites, so they look like a Mac to the server; a touch screen gives them away
   const [device, setDevice] = useState<Device>(serverDevice);
@@ -566,34 +569,44 @@ export function StartFlow({
   const [triedAnyway, setTriedAnyway] = useState(false);
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const finishing = Boolean(finish?.slug && finish.ownerToken);
 
-  const [stage, setStage] = useState<"pick" | "get" | "ready">(initialApp ? "get" : "pick");
-  const [apps, setApps] = useState<AppId[]>(initialApp ? [initialApp] : []);
-  const [current, setCurrent] = useState<AppId>(initialApp ?? "apple");
-  const [methodByApp, setMethodByApp] = useState<Partial<Record<AppId, string>>>({});
+  // The email link carries the owner token; keep it so this browser can finish the Wrapped again
+  useEffect(() => {
+    if (finish?.slug && finish.ownerToken) saveOwnerToken(finish.slug, finish.ownerToken);
+  }, [finish?.slug, finish?.ownerToken]);
+
+  const [current, setCurrent] = useState<AppId | null>(initialApp ?? null);
+  const [methodByApp, setMethodByApp] = useState<Partial<Record<AppId, string>>>(
+    // Back from a reminder: straight to the file, not the sign-in
+    finish?.reminderId && initialApp === "apple" ? { apple: "full" } : {}
+  );
   const [bundles, setBundles] = useState<SourceBundle[]>([]);
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<null | "files" | "apple" | "user" | "build">(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [reminded, setReminded] = useState<Partial<Record<AppId, boolean>>>({});
 
   const methods = useMemo(
     // The recommended way leads and is picked by default
-    () => [...methodsFor(current, status, device)].sort((a, b) => Number(Boolean(b.best)) - Number(Boolean(a.best))),
+    () =>
+      current
+        ? [...methodsFor(current, status, device)].sort((a, b) => Number(Boolean(b.best)) - Number(Boolean(a.best)))
+        : [],
     [current, status, device]
   );
-  const method =
-    methods.find((m) => m.id === methodByApp[current] && !m.disabled) ?? methods.find((m) => !m.disabled) ?? methods[0];
-  const appInfo = appById(current)!;
+  const method = current
+    ? methods.find((m) => m.id === methodByApp[current] && !m.disabled) ?? methods.find((m) => !m.disabled) ?? methods[0]
+    : undefined;
+  const appInfo = current ? appById(current)! : undefined;
 
   const doneApps = useMemo(() => new Set(bundles.map(appForBundle)), [bundles]);
   const totalPlays = useMemo(
     () => bundles.reduce((s, b) => s + b.events.reduce((x, e) => x + Math.max(1, e.playCount ?? 1), 0), 0),
     [bundles]
   );
-  const currentBundles = bundles.filter((b) => appForBundle(b) === current);
+  const currentBundles = bundles.filter((b) => current && appForBundle(b) === current);
   // Sign-in alone gives Replay rankings, not plays, so count songs there instead
   const fileBundles = bundles.filter((b) => b.ingestionMethod !== "musickit");
   const replaySongs = Math.max(0, ...bundles.map((b) => (b.ingestionMethod === "musickit" ? b.summary?.topSongs.length ?? 0 : 0)));
@@ -603,11 +616,7 @@ export function StartFlow({
 
   useEffect(() => {
     setError(null);
-  }, [current, method.id]);
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [stage]);
+  }, [current, method?.id]);
 
   const addBundles = useCallback((incoming: SourceBundle[]) => {
     setBundles((prev) => {
@@ -619,15 +628,11 @@ export function StartFlow({
       }
       return next;
     });
-    setApps((prev) => {
-      const add = incoming.map(appForBundle).filter((a) => !prev.includes(a));
-      return add.length ? [...prev, ...Array.from(new Set(add))] : prev;
-    });
   }, []);
 
   const handleFiles = async (list: FileList | File[]) => {
     const files = Array.from(list);
-    if (!files.length) return;
+    if (!files.length || !method) return;
     setError(null);
     setBusy("files");
     try {
@@ -641,22 +646,12 @@ export function StartFlow({
         addBundles(parsed);
         const landed = appForBundle(parsed[0]);
         if (landed !== current) setCurrent(landed);
-        moveOn(landed);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "We couldn’t read that file.");
     } finally {
       setBusy(null);
     }
-  };
-
-  /** Once an app's history is in, move on by itself: the next app still to do, or the last step. */
-  const moveOn = (landed: AppId) => {
-    const remaining = apps.filter((a) => a !== landed && !bundles.some((b) => appForBundle(b) === a));
-    window.setTimeout(() => {
-      if (remaining[0]) setCurrent(remaining[0]);
-      else setStage("ready");
-    }, 1100);
   };
 
   const handleAppleSignIn = async (anyway = false) => {
@@ -687,7 +682,6 @@ export function StartFlow({
       const data = (await res.json()) as { bundle?: SourceBundle; error?: string };
       if (!res.ok || !data.bundle) throw new Error(data.error || "We couldn’t load your Apple Music history.");
       addBundles([data.bundle]);
-      moveOn("apple");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Apple Music sign-in failed.");
     } finally {
@@ -697,7 +691,7 @@ export function StartFlow({
 
   const handleUsername = async () => {
     const u = username.trim();
-    if (!u) return;
+    if (!u || !method) return;
     setError(null);
     setBusy("user");
     try {
@@ -724,18 +718,26 @@ export function StartFlow({
     try {
       const packed = await packJson({
         bundles,
-        displayName: name.trim() || "Your 2026",
+        displayName: name.trim() || (finishing ? "" : "Your 2026"),
         year: 2026,
         publish: true,
         timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+        finish: finishing ? { slug: finish!.slug, ownerToken: finish!.ownerToken } : undefined,
+        reminder: finish?.reminderId ? { id: finish.reminderId, token: finish.reminderToken } : undefined,
       });
       const res = await fetch("/api/wrapped/generate", { method: "POST", ...packed });
       if (res.status === 413) {
         throw new Error("That’s more listening than we can carry in one go. Try adding one app at a time.");
       }
-      const data = (await res.json().catch(() => ({}))) as { slug?: string; report?: WrappedReport; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        slug?: string;
+        ownerToken?: string;
+        report?: WrappedReport;
+        error?: string;
+      };
       if (!res.ok || !data.slug) throw new Error(data.error || "We couldn’t build your Wrapped.");
       if (data.report) saveReportLocally(data.slug, data.report);
+      if (data.ownerToken) saveOwnerToken(data.slug, data.ownerToken);
       router.push(`/w/${data.slug}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "We couldn’t build your Wrapped.");
@@ -743,15 +745,132 @@ export function StartFlow({
     }
   };
 
-  const toggleApp = (id: AppId) =>
-    setApps((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]));
+  const pick = (id: AppId) => setCurrent((c) => (c === id && !doneApps.has(id) ? c : id));
+  const shownApps = finishing && initialApp ? APPS.filter((a) => a.id === initialApp) : APPS;
+  const signedIn = bundles.some((b) => b.ingestionMethod === "musickit");
 
-  const nextApp = apps[apps.indexOf(current) + 1];
-  const stepNum = stage === "pick" ? 1 : stage === "get" ? 2 : 3;
+  /* -------- the main action for the open app: sign in, add a file, or a username -------- */
+  const action = method && (
+    <div>
+      {method.kind === "signin" &&
+        (signedIn ? (
+          <div className="flex items-center gap-3 rounded-[18px] bg-lime px-4 py-3.5 text-ink">
+            <Check className="h-5 w-5 shrink-0" strokeWidth={3} />
+            <p className="min-w-0 flex-1 text-[15px] font-semibold">Signed in. Your Replay is in.</p>
+            <button
+              type="button"
+              onClick={() => handleAppleSignIn()}
+              disabled={busy === "apple"}
+              className="text-[13px] text-ink/60 underline-offset-4 hover:underline"
+            >
+              Again
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handleAppleSignIn()}
+            disabled={busy === "apple"}
+            className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper transition hover:bg-ink-2 active:scale-[0.98] disabled:opacity-60 sm:w-auto"
+          >
+            {busy === "apple" ? <Loader2 className="h-5 w-5 animate-spin" /> : <AppIcon app="apple" size={22} />}
+            {busy === "apple" ? "Getting your Replay…" : "Sign in with Apple Music"}
+          </button>
+        ))}
+
+      {method.kind === "file" && (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            handleFiles(e.dataTransfer.files);
+          }}
+          className={`rounded-[20px] transition ${touch ? "" : `border-2 border-dashed p-5 ${dragging ? "border-ink bg-lime/30" : "border-ink/15"}`}`}
+        >
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={busy === "files"}
+              className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper transition hover:bg-ink-2 active:scale-[0.98] disabled:opacity-60 sm:w-auto"
+            >
+              {busy === "files" ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileUp className="h-5 w-5" />}
+              {busy === "files" ? "Reading your file…" : `Add ${method.file}`}
+            </button>
+            <p className="text-[13px] leading-snug text-ink/55">
+              {touch ? "" : "Or drop it here. "}Read on your device, never kept.
+            </p>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            accept=".zip,.json,.csv,.xml,.html"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) handleFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      )}
+
+      {method.kind === "username" && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleUsername();
+          }}
+        >
+          <div className="flex gap-2">
+            <input
+              id="uname"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder={`Your ${method.label} username`}
+              aria-label={`Your ${method.label} username`}
+              autoComplete="off"
+              autoCapitalize="none"
+              className="min-w-0 flex-1 rounded-full border border-line bg-white/70 px-5 py-3.5 text-[16px] outline-none placeholder:text-ink/35 focus:border-ink"
+            />
+            <button
+              type="submit"
+              disabled={!username.trim() || busy === "user"}
+              className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[15px] font-semibold text-paper disabled:opacity-40"
+            >
+              {busy === "user" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add"}
+            </button>
+          </div>
+          <p className="mt-2 text-[13px] text-ink/55">
+            {method.id === "lastfm" ? "Your profile needs to be public." : "Public listens only. No password needed."}
+          </p>
+        </form>
+      )}
+
+      <AnimatePresence>
+        {error && (
+          <motion.p
+            role="alert"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mt-3 overflow-hidden rounded-[14px] bg-tomato/10 px-4 py-3 text-[14px] leading-snug text-tomato"
+          >
+            {error}
+          </motion.p>
+        )}
+      </AnimatePresence>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen">
-      {busy === "build" && <Building bundles={bundles} plays={totalPlays} />}
+    <div className="min-h-screen pb-40">
+      <AnimatePresence>{busy === "build" && <Building bundles={bundles} plays={totalPlays} />}</AnimatePresence>
       {inAppAsk && inApp && (
         <InAppSignInSheet
           inApp={inApp}
@@ -764,625 +883,279 @@ export function StartFlow({
         />
       )}
 
-      <header className="sticky top-0 z-40 border-b border-line bg-paper/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6">
+      <header className="sticky top-0 z-40 bg-paper/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[880px] items-center justify-between gap-4 px-4 sm:px-6">
           <Logo />
-          <div className="flex items-center gap-4">
-            <ol className="hidden items-center gap-2 font-medium text-[13px] sm:flex">
-              {["Pick apps", "Get files", "Reveal"].map((label, i) => (
-                <li key={label} className={`flex items-center gap-2 ${i + 1 === stepNum ? "text-ink" : "text-ink/40"}`}>
-                  <span
-                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
-                      i + 1 < stepNum ? "bg-ink text-paper" : i + 1 === stepNum ? "bg-lime text-ink" : "border border-ink/20"
-                    }`}
-                  >
-                    {i + 1 < stepNum ? <Check className="h-3 w-3" /> : i + 1}
-                  </span>
-                  {label}
-                  {i < 2 && <span className="mx-1 h-px w-5 bg-ink/20" />}
-                </li>
-              ))}
-            </ol>
-            <span className="font-medium text-[13px] text-ink/50 sm:hidden">
-              Step {stepNum} of 3
-            </span>
-            <Link href="/" aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-paper-2">
-              <X className="h-5 w-5" />
-            </Link>
-          </div>
+          <Link href="/" aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-paper-2">
+            <X className="h-5 w-5" />
+          </Link>
         </div>
       </header>
 
-      <AnimatePresence mode="wait" initial={false}>
-        {/* ------------------------------ PICK ------------------------------ */}
-        {stage === "pick" && (
-          <motion.main
-            key="pick"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="mx-auto max-w-[920px] px-4 pb-24 pt-12 sm:px-6 sm:pt-20"
-          >
-            <h1 className="display text-[56px] sm:text-[96px]">Where did you listen this year?</h1>
-            <p className="mt-5 max-w-[520px] text-[18px] leading-relaxed text-ink/70">
-              Pick every app you used. We’ll show you how to get your history from each one.
-            </p>
-            <div className="mt-10 grid gap-3 sm:grid-cols-2">
-              {APPS.map((a) => {
-                const on = apps.includes(a.id);
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => toggleApp(a.id)}
-                    aria-pressed={on}
-                    className={`flex items-center gap-4 rounded-[18px] border p-5 text-left transition ${
-                      on ? "border-ink bg-ink text-paper" : "border-line bg-white/60 hover:border-ink/40"
-                    } ${a.id === "other" ? "sm:col-span-2" : ""}`}
-                  >
-                    <AppDot id={a.id} size={14} />
-                    <span className="flex-1">
-                      <span className="block text-[18px] font-semibold">{a.name}</span>
-                      <span className={`block text-[14px] ${on ? "text-paper/60" : "text-ink/55"}`}>{appTagline(a.id, a.fastest, status, device)}</span>
-                    </span>
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-full border ${
-                        on ? "border-lime bg-lime text-ink" : "border-ink/20"
-                      }`}
-                    >
-                      {on && <Check className="h-4 w-4" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-10 flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                disabled={!apps.length}
-                onClick={() => {
-                  setCurrent(apps[0]);
-                  setStage("get");
-                }}
-                className="inline-flex items-center gap-2 rounded-full bg-ink px-7 py-4 text-[16px] font-semibold text-paper transition hover:bg-ink-2 disabled:cursor-not-allowed disabled:opacity-30"
-              >
-                Continue {apps.length > 0 && <span className="text-paper/50">· {apps.length}</span>}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </motion.main>
-        )}
+      <main className="mx-auto max-w-[880px] px-4 pt-6 sm:px-6 sm:pt-14">
+        <motion.h1
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease }}
+          className="display text-[52px] leading-[0.92] sm:text-[96px]"
+        >
+          {finishing ? "Finish your Wrapped." : "Make your 2026."}
+        </motion.h1>
+        <motion.p
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.06, ease }}
+          className="mt-4 max-w-[520px] text-[17px] leading-relaxed text-ink/65 sm:text-[19px]"
+        >
+          {finishing
+            ? `Add ${appInfo?.name ?? "your app"}’s file and your Wrapped fills in with the whole year. Same link, so friends see it too.`
+            : "Tap where you listened. Add more apps any time, in any order."}
+        </motion.p>
 
-        {/* ------------------------------ GET ------------------------------ */}
-        {stage === "get" && (
-          <motion.main
-            key="get"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="mx-auto max-w-[1240px] px-4 pb-48 pt-8 sm:px-6 sm:pt-12 lg:pb-32"
-          >
-            {/* App tabs */}
-            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-              {apps.map((id) => {
-                const a = appById(id)!;
-                const done = doneApps.has(id);
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setCurrent(id)}
-                    className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-[14px] font-medium transition ${
-                      current === id ? "border-ink bg-ink text-paper" : "border-line bg-white/60 hover:border-ink/40"
-                    }`}
+        {/* Apps: tap one and it opens right here */}
+        <div className="mt-8 space-y-3 sm:mt-12">
+          {shownApps.map((a, i) => {
+            const open = current === a.id;
+            const done = doneApps.has(a.id);
+            return (
+              <motion.section
+                key={a.id}
+                layout
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ ...spring, delay: 0.08 + i * 0.04 }}
+                className={`overflow-hidden rounded-[26px] transition-colors duration-300 ${
+                  open ? "bg-white shadow-[0_24px_60px_-30px_rgba(13,13,15,0.35)]" : "bg-white/55 hover:bg-white/80"
+                }`}
+              >
+                <motion.button
+                  layout="position"
+                  type="button"
+                  onClick={() => pick(a.id)}
+                  aria-expanded={open}
+                  className="flex w-full items-center gap-4 px-5 py-4 text-left sm:px-6 sm:py-5"
+                >
+                  <AppDot id={a.id} size={14} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[18px] font-semibold leading-tight">{a.name}</span>
+                    <span className="block truncate text-[14px] text-ink/55">
+                      {done
+                        ? bundles
+                            .filter((b) => appForBundle(b) === a.id)
+                            .map((b) => SOURCE_NAME[b.ingestionMethod] ?? "Added")
+                            .join(" + ")
+                        : appTagline(a.id, a.fastest, status, device)}
+                    </span>
+                  </span>
+                  <motion.span
+                    initial={false}
+                    animate={{ scale: done ? 1 : 0.9, backgroundColor: done ? "#d4ff3a" : "rgba(13,13,15,0)" }}
+                    transition={spring}
+                    className={`flex h-8 w-8 items-center justify-center rounded-full ${done ? "" : "border border-ink/15"}`}
                   >
                     {done ? (
-                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-lime text-ink">
-                        <Check className="h-3 w-3" />
-                      </span>
+                      <Check className="h-4 w-4" strokeWidth={3} />
                     ) : (
-                      <AppDot id={id} />
+                      <ArrowRight className={`h-4 w-4 text-ink/40 transition-transform duration-300 ${open ? "rotate-90" : ""}`} />
                     )}
-                    {a.name}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setStage("pick")}
-                className="flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-ink/25 px-4 py-2 text-[14px] text-ink/60 transition hover:border-ink hover:text-ink"
-              >
-                <Plus className="h-4 w-4" /> Add app
-              </button>
-            </div>
+                  </motion.span>
+                </motion.button>
 
-            <div className="mt-10 grid gap-10 lg:grid-cols-[1.35fr_1fr] lg:gap-14">
-              {/* Left: instructions */}
-              <section>
-                <h1 className="display text-[48px] sm:text-[76px]">
-                  {current === "lastfm" ? "Get your scrobbles." : `Get your ${appInfo.name} history.`}
-                </h1>
-
-                {methods.length > 1 && (
-                  <div className="mt-8 grid gap-4 pt-2 sm:gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" role="radiogroup">
-                    {methods.map((m) => {
-                      const on = m.id === method.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={on}
-                          disabled={Boolean(m.disabled)}
-                          onClick={() => setMethodByApp((p) => ({ ...p, [current]: m.id }))}
-                          className={`relative flex flex-col rounded-[16px] border p-4 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-45 ${
-                            m.best ? "bg-lime" : "bg-white/60"
-                          } ${on ? "border-ink shadow-[0_0_0_1px_#0d0d0f]" : m.best ? "border-lime hover:border-ink/50" : "border-line hover:border-ink/40"}`}
-                        >
-                          {m.best && (
-                            <span className="absolute -top-2.5 left-4 rounded-full bg-ink px-2.5 py-0.5 font-medium text-[12px] text-lime">
-                              Best
-                            </span>
-                          )}
-                          <span className="text-[16px] font-semibold leading-tight">{m.label}</span>
-                          <span className={`mt-1.5 block text-[13px] leading-snug ${m.best ? "text-ink/70" : "text-ink/60"}`}>
-                            {m.gives}
-                          </span>
-                          <span className="mt-auto block pt-3">
-                            <span
-                              className={`flex items-center gap-1.5 border-t pt-2.5 font-medium text-[13px] ${
-                                m.best ? "border-ink/15 text-ink" : "border-line text-ink/55"
-                              }`}
-                            >
-                              <Clock className="h-3.5 w-3.5" />
-                              {m.disabled ?? m.wait}
-                            </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {method.steps.length > 0 && (
-                  <ol className="mt-10 border-t-2 border-ink">
-                    {method.steps.map((s, i) => (
-                      <li key={i} className="grid grid-cols-[44px_1fr] gap-4 border-b border-line py-6">
-                        <span className="display text-[36px] leading-none tnum">{i + 1}</span>
-                        <div>
-                          <p className="text-[18px] font-medium leading-snug">{s.title}</p>
-                          {s.body && <p className="mt-1.5 text-[15px] leading-relaxed text-ink/60">{s.body}</p>}
-                          {s.action && (
-                            <a
-                              href={s.action.href}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mt-4 inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-[14px] font-semibold text-paper transition hover:bg-ink-2"
-                            >
-                              {s.action.label} <ArrowUpRight className="h-4 w-4" />
-                            </a>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-
-                {method.kind === "username" && (
-                  <p className="mt-6 max-w-[520px] text-[17px] leading-relaxed text-ink/70">
-                    If you scrobble, your whole year is already counted. It works for every app you scrobble from:
-                    Apple Music, Spotify, Tidal, YouTube Music and more.
-                  </p>
-                )}
-
-                {method.note && (
-                  <p className="mt-6 rounded-[14px] bg-paper-2 p-4 text-[14px] leading-relaxed text-ink/70">{method.note}</p>
-                )}
-
-                {method.slow && (
-                  <div className="mt-6 flex flex-col gap-3 rounded-[16px] border border-line p-5 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-[15px] leading-snug">
-                      <b>Waiting on {appInfo.name}?</b>{" "}
-                      <span className="text-ink/60">
-                        {nextApp ? `Carry on with ${appById(nextApp)?.name} and come back later.` : "We’ll remind you when it should be ready."}
-                      </span>
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        downloadExportReminder(appInfo.name, current === "youtube" ? 1 : 5, `/start?app=${current}`);
-                        setReminded((r) => ({ ...r, [current]: true }));
-                      }}
-                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-ink px-4 py-2.5 text-[14px] font-medium transition hover:bg-ink hover:text-paper"
-                    >
-                      {reminded[current] ? <Check className="h-4 w-4" /> : <CalendarPlus className="h-4 w-4" />}
-                      {reminded[current] ? "Added to calendar" : "Remind me"}
-                    </button>
-                  </div>
-                )}
-              </section>
-
-              {/* Right: drop / connect panel */}
-              <aside className="lg:sticky lg:top-24 lg:self-start">
-                <div className="rounded-[24px] bg-ink p-5 text-paper sm:p-6">
-                  {method.kind === "file" && (
-                    <div
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragging(true);
-                      }}
-                      onDragLeave={() => setDragging(false)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setDragging(false);
-                        handleFiles(e.dataTransfer.files);
-                      }}
-                      className={`flex min-h-[260px] flex-col items-center justify-center rounded-[18px] border-2 border-dashed px-6 py-10 text-center transition ${
-                        dragging ? "border-lime bg-lime/10" : "border-paper/20"
-                      }`}
-                    >
-                      {busy === "files" ? (
-                        <>
-                          <Loader2 className="h-8 w-8 animate-spin text-lime" />
-                          <p className="mt-4 text-[16px]">Reading your file…</p>
-                          <p className="mt-1 text-[13px] text-paper/50">Big exports can take a few seconds.</p>
-                        </>
-                      ) : (
-                        <>
-                          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-lime text-ink">
-                            <FileUp className="h-6 w-6" />
-                          </span>
-                          <p className="display-normal mt-5 text-[24px]">{touch ? `Add ${method.file}` : `Drop ${method.file} here`}</p>
-                          <p className="mt-1 text-[14px] text-paper/55">It’s read in your browser. It never gets uploaded.</p>
-                          <button
-                            type="button"
-                            onClick={() => fileRef.current?.click()}
-                            className="mt-6 rounded-full bg-paper px-5 py-2.5 text-[14px] font-semibold text-ink transition hover:bg-lime"
-                          >
-                            Choose file
-                          </button>
-                        </>
-                      )}
-                      <input
-                        ref={fileRef}
-                        type="file"
-                        multiple
-                        accept=".zip,.json,.csv,.xml,.html"
-                        className="hidden"
-                        onChange={(e) => {
-                          if (e.target.files) handleFiles(e.target.files);
-                          e.target.value = "";
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {method.kind === "username" && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleUsername();
-                      }}
-                      className="py-2"
-                    >
-                      <label htmlFor="uname" className="text-[14px] text-paper/60">
-                        Your {method.label} username
-                      </label>
-                      <div className="mt-2 flex gap-2">
-                        <input
-                          id="uname"
-                          value={username}
-                          onChange={(e) => setUsername(e.target.value)}
-                          placeholder="e.g. alexm"
-                          autoComplete="off"
-                          autoCapitalize="none"
-                          className="min-w-0 flex-1 rounded-full border border-paper/20 bg-transparent px-5 py-3.5 text-[16px] outline-none placeholder:text-paper/30 focus:border-lime"
-                        />
-                        <button
-                          type="submit"
-                          disabled={!username.trim() || busy === "user"}
-                          className="inline-flex items-center gap-2 rounded-full bg-lime px-5 py-3.5 text-[15px] font-semibold text-ink disabled:opacity-40"
-                        >
-                          {busy === "user" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add"}
-                        </button>
-                      </div>
-                      <p className="mt-3 text-[13px] text-paper/50">
-                        {method.id === "lastfm"
-                          ? "Your profile needs to be public. Big libraries take a moment."
-                          : "Public listens only. No password needed."}
-                      </p>
-                    </form>
-                  )}
-
-                  {method.kind === "signin" && bundles.some((b) => b.ingestionMethod === "musickit") && (
-                    <div className="py-6 text-center">
-                      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-lime text-ink">
-                        <Check className="h-7 w-7" />
-                      </span>
-                      <p className="mt-4 text-[20px] font-semibold">You’re signed in to Apple Music.</p>
-                      <p className="mt-1 text-[14px] text-paper/60">Your Replay top songs, artists and albums are in.</p>
-                      <button
-                        type="button"
-                        onClick={() => handleAppleSignIn()}
-                        disabled={busy === "apple"}
-                        className="mt-4 inline-flex items-center gap-2 text-[13px] text-paper/50 underline-offset-4 hover:text-paper hover:underline"
-                      >
-                        {busy === "apple" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        Sign in again
-                      </button>
-                    </div>
-                  )}
-
-                  {method.kind === "signin" && !bundles.some((b) => b.ingestionMethod === "musickit") && (
-                    <div className="py-6 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleAppleSignIn()}
-                        disabled={busy === "apple"}
-                        className="inline-flex items-center gap-2 rounded-full bg-paper px-6 py-3.5 text-[16px] font-semibold text-ink transition hover:bg-lime disabled:opacity-50"
-                      >
-                        {busy === "apple" && <Loader2 className="h-4 w-4 animate-spin" />}
-                        Sign in with Apple Music
-                      </button>
-                      <p className="mt-3 text-[13px] text-paper/50">Apple asks you to approve access.</p>
-                    </div>
-                  )}
-
-                  {error && (
-                    <p role="alert" className="mt-4 rounded-[12px] bg-tomato/15 p-3 text-[14px] leading-snug text-[#ffb4a2]">
-                      {error}
-                    </p>
-                  )}
-
-                  {currentBundles.length > 0 && (
-                    <div className="mt-4 rounded-[16px] bg-lime p-4 text-ink">
-                      {currentBundles.map((b) => (
-                        <div key={b.id} className="flex items-start gap-3">
-                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-lime">
-                            <Check className="h-3.5 w-3.5" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-[15px] font-semibold">
-                              <SourceTitle bundle={b} />
-                            </p>
-                            <BundleSummary bundle={b} />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Sources so far */}
-                {bundles.length > 0 && (
-                  <div className="mt-4 rounded-[20px] border border-line bg-white/60 p-5">
-                    <div className="flex items-baseline justify-between">
-                      <p className="text-[14px] font-semibold">In your Wrapped</p>
-                      <p className="font-mono text-[12px] tnum text-ink/55">{fmt(totalPlays)} plays</p>
-                    </div>
-                    <ul className="mt-3 space-y-2">
-                      {bundles.map((b) => (
-                        <li key={b.id} className="flex items-center gap-2 text-[14px]">
-                          <AppDot id={appForBundle(b)} size={8} />
-                          <SourceTitle bundle={b} className="flex-1 truncate" />
-                          <button
-                            type="button"
-                            onClick={() => setBundles((prev) => prev.filter((x) => x.id !== b.id))}
-                            className="text-ink/40 hover:text-ink"
-                            aria-label={`Remove ${appById(appForBundle(b))?.name}`}
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </aside>
-            </div>
-
-            {/* Bottom bar, phones: the next thing to do is always under your thumb */}
-            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
-              <div className="px-4 py-3">
-                {error && (
-                  <p role="alert" className="mb-2 text-[13px] leading-snug text-tomato">
-                    {error}
-                  </p>
-                )}
-                {currentBundles.length > 0 ? (
-                  <>
+                <AnimatePresence initial={false}>
+                  {open && method && (
                     <motion.div
-                      key={currentBundles.map((b) => b.id).join()}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="mb-3 flex items-center gap-3"
+                      key="panel"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ height: spring, opacity: { duration: 0.25 } }}
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime text-ink">
-                        <Check className="h-4 w-4" strokeWidth={3} />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-[15px] font-semibold">{appInfo.name} is ready</p>
-                        <BundleSummary bundle={currentBundles[currentBundles.length - 1]} />
+                      <div className="px-5 pb-6 sm:px-6 sm:pb-7">
+                        {/* Ways in: a small switch, not a decision */}
+                        {methods.length > 1 && (
+                          <div className="no-scrollbar -mx-1 mb-5 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup">
+                            {methods.map((m) => {
+                              const on = m.id === method.id;
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={on}
+                                  disabled={Boolean(m.disabled)}
+                                  onClick={() => setMethodByApp((p) => ({ ...p, [a.id]: m.id }))}
+                                  className="relative shrink-0 rounded-full px-4 py-2.5 text-left text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-40"
+                                >
+                                  {on && (
+                                    <motion.span
+                                      layoutId={`way-${a.id}`}
+                                      transition={spring}
+                                      className="absolute inset-0 rounded-full bg-ink"
+                                    />
+                                  )}
+                                  <span className={`relative font-semibold transition-colors ${on ? "text-paper" : "text-ink"}`}>
+                                    {m.label}
+                                  </span>
+                                  <span className={`relative ml-1.5 transition-colors ${on ? "text-paper/60" : "text-ink/45"}`}>
+                                    {m.disabled ?? m.wait}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <AnimatePresence mode="wait" initial={false}>
+                          <motion.div
+                            key={method.id}
+                            initial={{ opacity: 0, x: 12 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -12 }}
+                            transition={{ duration: 0.22, ease }}
+                          >
+                            {(() => {
+                              const got = currentBundles.filter((b) => method.kind !== "signin" && b.ingestionMethod !== "musickit");
+                              return got.length ? (
+                                <motion.div
+                                  initial={{ opacity: 0, scale: 0.97 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  transition={spring}
+                                  className="mb-4 flex items-start gap-3 rounded-[18px] bg-lime px-4 py-3.5 text-ink"
+                                >
+                                  <Check className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={3} />
+                                  <div className="min-w-0">
+                                    {got.map((b) => (
+                                      <p key={b.id} className="text-[15px] font-semibold">
+                                        {a.name} is in · <BundleSummary bundle={b} />
+                                      </p>
+                                    ))}
+                                  </div>
+                                </motion.div>
+                              ) : (
+                                <p className="mb-4 text-[15px] text-ink/60">{method.gives}.</p>
+                              );
+                            })()}
+                            {action}
+
+                            {method.steps.length > 0 &&
+                              method.kind !== "signin" &&
+                              !currentBundles.some((b) => b.ingestionMethod !== "musickit") && (
+                              <ol className="mt-6 space-y-4">
+                                {method.steps.map((st, si) => (
+                                  <li key={si} className="flex gap-3.5">
+                                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-paper-2 font-mono text-[12px] tnum">
+                                      {si + 1}
+                                    </span>
+                                    <div className="min-w-0">
+                                      <p className="text-[16px] leading-snug">{st.title}</p>
+                                      {st.body && <p className="mt-1 text-[14px] leading-relaxed text-ink/55">{st.body}</p>}
+                                      {st.action && (
+                                        <a
+                                          href={st.action.href}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-paper-2 px-4 py-2 text-[14px] font-semibold transition hover:bg-ink hover:text-paper"
+                                        >
+                                          {st.action.label} <ArrowUpRight className="h-4 w-4" />
+                                        </a>
+                                      )}
+                                    </div>
+                                  </li>
+                                ))}
+                              </ol>
+                            )}
+
+                            {method.note && <p className="mt-5 text-[14px] leading-relaxed text-ink/55">{method.note}</p>}
+
+                            {/* The wait is days: we'll come and get them */}
+                            {method.slow && !currentBundles.some((b) => b.ingestionMethod !== "musickit") && (
+                              <div className="mt-6 rounded-[20px] bg-paper-2 p-4 sm:p-5">
+                                <p className="mb-3 text-[15px] leading-snug">
+                                  <b>Waiting on {a.name}?</b>{" "}
+                                  <span className="text-ink/60">We’ll email you when it should be ready.</span>
+                                </p>
+                                <ReminderForm
+                                  app={a.id}
+                                  appName={a.name}
+                                  method={method.id}
+                                  slug={finishing ? finish!.slug : undefined}
+                                  ownerToken={finishing ? finish!.ownerToken : undefined}
+                                />
+                              </div>
+                            )}
+                          </motion.div>
+                        </AnimatePresence>
                       </div>
                     </motion.div>
-                    <div className="flex gap-2">
-                      {nextApp && (
-                        <button
-                          type="button"
-                          onClick={() => setCurrent(nextApp)}
-                          className="flex-1 rounded-full border border-ink px-4 py-3.5 text-[15px] font-semibold"
-                        >
-                          Next: {appById(nextApp)?.name}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setStage("ready")}
-                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[15px] font-semibold text-paper"
-                      >
-                        Continue <ArrowRight className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </>
-                ) : method.kind === "signin" ? (
-                  <button
-                    type="button"
-                    onClick={() => handleAppleSignIn()}
-                    disabled={busy === "apple"}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper disabled:opacity-60"
-                  >
-                    {busy === "apple" ? <Loader2 className="h-4 w-4 animate-spin" /> : <AppIcon app="apple" size={22} />}
-                    {busy === "apple" ? "Getting your Replay…" : "Sign in with Apple Music"}
-                  </button>
-                ) : method.kind === "file" ? (
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    disabled={busy === "files"}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper disabled:opacity-60"
-                  >
-                    {busy === "files" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-5 w-5" />}
-                    {busy === "files" ? "Reading your file…" : `Add ${method.file}`}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const el = document.getElementById("uname");
-                      el?.scrollIntoView({ behavior: "smooth", block: "center" });
-                      el?.focus();
-                    }}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 text-[16px] font-semibold text-paper"
-                  >
-                    Enter your {method.label} username
-                  </button>
-                )}
-                {currentBundles.length === 0 && bundles.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setStage("ready")}
-                    className="mt-2 w-full text-center text-[14px] font-medium text-ink/60 underline-offset-4 hover:underline"
-                  >
-                    Skip {appInfo.name} and continue with {bundles.length === 1 ? "your other app" : `${bundles.length} sources`}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Bottom bar, desktop */}
-            <div className="fixed inset-x-0 bottom-0 z-30 hidden border-t border-line bg-paper/90 backdrop-blur-md lg:block">
-              <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
-                <p className="hidden text-[14px] text-ink/60 sm:block">
-                  {bundles.length === 0
-                    ? "Add at least one app to continue."
-                    : `${bundles.length} ${bundles.length === 1 ? "source" : "sources"} ready. You can add more any time before you reveal.`}
-                </p>
-                <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
-                  {nextApp && (
-                    <button
-                      type="button"
-                      onClick={() => setCurrent(nextApp)}
-                      className="rounded-full border border-line px-5 py-3 text-[15px] font-medium transition hover:border-ink"
-                    >
-                      Next: {appById(nextApp)?.name}
-                    </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={!bundles.length}
-                    onClick={() => setStage("ready")}
-                    className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-[15px] font-semibold text-paper transition hover:bg-ink-2 disabled:opacity-30"
-                  >
-                    Continue <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </motion.main>
-        )}
+                </AnimatePresence>
+              </motion.section>
+            );
+          })}
+        </div>
+      </main>
 
-        {/* ------------------------------ READY ------------------------------ */}
-        {stage === "ready" && (
-          <motion.main
-            key="ready"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="mx-auto max-w-[760px] px-4 pb-24 pt-12 sm:px-6 sm:pt-20"
+      {/* The tray: slides up once anything is in, and stays under your thumb */}
+      <AnimatePresence>
+        {bundles.length > 0 && (
+          <motion.div
+            initial={{ y: "110%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "110%" }}
+            transition={spring}
+            className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(12px,env(safe-area-inset-bottom))]"
           >
-            <button
-              type="button"
-              onClick={() => setStage("get")}
-              className="inline-flex items-center gap-1.5 text-[14px] text-ink/60 hover:text-ink"
-            >
-              <ArrowLeft className="h-4 w-4" /> Back
-            </button>
-            <p className="mt-8 font-medium text-[14px] text-ink/55">
-              Ready · <span className="tnum">{readyStat}</span> · Last thing: sign it
-            </p>
-            {/* The name is typed straight into the headline the cards will carry */}
-            <h1 className="display mt-4 text-[64px] leading-[0.95] sm:text-[110px]">
-              <label className="relative inline-grid cursor-text align-baseline">
-                <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre pr-1">
-                  {name || "Your"}
+            <div className="mx-auto max-w-[880px] rounded-[26px] bg-ink p-3 text-paper shadow-[0_30px_80px_-20px_rgba(13,13,15,0.6)] sm:p-4">
+              <div className="flex items-center gap-3 px-1 pb-3 sm:pb-0">
+                <span className="flex shrink-0 -space-x-1.5">
+                  {[...doneApps].map((id) => (
+                    <span key={id} className="rounded-full ring-2 ring-ink">
+                      <AppDot id={id} size={10} />
+                    </span>
+                  ))}
                 </span>
+                <motion.p key={readyStat} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="min-w-0 flex-1 text-[14px] leading-tight">
+                  <span className="text-paper/55">In your Wrapped · </span>
+                  <span className="font-semibold tnum">{readyStat}</span>
+                </motion.p>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value.slice(0, 24))}
-                  placeholder="Your"
-                  size={1}
+                  placeholder={finishing ? "Name (same)" : "Your name"}
                   aria-label="Your name, as it should appear on your cards"
                   autoComplete="given-name"
-                  spellCheck={false}
-                  className="col-start-1 row-start-1 w-full min-w-0 bg-transparent p-0 text-inherit outline-none placeholder:text-ink/30"
-                  style={{ font: "inherit", letterSpacing: "inherit" }}
+                  className="hidden w-40 rounded-full border border-paper/15 bg-transparent px-4 py-2.5 text-[15px] outline-none placeholder:text-paper/35 focus:border-lime sm:block"
                 />
-                <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[0.06em] h-[0.06em] rounded-full bg-lime" />
-              </label>
-              {name.trim() ? "’s" : ""} 2026.
-            </h1>
-            <p className="mt-3 text-[15px] text-ink/55">
-              {name.trim() ? "Looks good on a poster." : "Tap “Your” to put your name on it, or leave it."}
-            </p>
-
-            <ul className="mt-10 border-t-2 border-ink">
-              {bundles.map((b) => (
-                <li key={b.id} className="flex items-center gap-3 border-b border-line py-4">
-                  <AppDot id={appForBundle(b)} size={12} />
-                  <div className="min-w-0 flex-1">
-                    <SourceTitle bundle={b} className="block truncate text-[17px] font-medium" />
-                    <div className="mt-0.5">
-                      <BundleSummary bundle={b} />
-                    </div>
-                  </div>
-                </li>
-              ))}
-              {apps
-                .filter((a) => !doneApps.has(a))
-                .map((a) => (
-                  <li key={a} className="flex items-center gap-3 border-b border-line py-4 text-ink/45">
-                    <AppDot id={a} size={12} />
-                    <span className="flex-1 text-[17px]">{appById(a)?.name}</span>
-                    <span className="text-[13px]">Not added</span>
-                  </li>
-                ))}
-            </ul>
-
-            {error && (
-              <p role="alert" className="mt-6 rounded-[12px] bg-tomato/10 p-3 text-[14px] text-tomato">
-                {error}
-              </p>
-            )}
-
-            <button
-              type="button"
-              onClick={handleBuild}
-              disabled={busy === "build"}
-              className="mt-10 inline-flex w-full items-center justify-center gap-3 rounded-full bg-ink px-8 py-5 text-[18px] font-semibold text-paper transition hover:bg-ink-2 sm:w-auto"
-            >
-              Reveal my 2026 <ArrowRight className="h-5 w-5" />
-            </button>
-          </motion.main>
+                <button
+                  type="button"
+                  onClick={handleBuild}
+                  disabled={busy === "build"}
+                  className="hidden shrink-0 items-center gap-2 rounded-full bg-lime px-6 py-3 text-[15px] font-semibold text-ink transition active:scale-[0.97] sm:inline-flex"
+                >
+                  {finishing ? "Finish my Wrapped" : "Reveal my 2026"} <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+              {/* Phones: name and button get their own row */}
+              <div className="flex gap-2 sm:hidden">
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value.slice(0, 24))}
+                  placeholder={finishing ? "Name (same)" : "Your name"}
+                  aria-label="Your name, as it should appear on your cards"
+                  autoComplete="given-name"
+                  className="w-[34%] min-w-0 rounded-full border border-paper/15 bg-transparent px-4 py-3.5 text-[16px] outline-none placeholder:text-paper/35 focus:border-lime"
+                />
+                <button
+                  type="button"
+                  onClick={handleBuild}
+                  disabled={busy === "build"}
+                  className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-lime px-4 py-3.5 text-[16px] font-semibold text-ink transition active:scale-[0.97]"
+                >
+                  {finishing ? "Finish my Wrapped" : "Reveal my 2026"} <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

@@ -1,6 +1,8 @@
 {
   "framework": "nextjs",
-  "regions": ["iad1"],
+  "regions": [
+    "iad1"
+  ],
   "functions": {
     "src/app/api/wrapped/generate/route.ts": {
       "maxDuration": 30
@@ -10,6 +12,20 @@
     },
     "src/app/api/apple/sync/route.ts": {
       "maxDuration": 30
+    },
+    "src/app/api/reminders/run/route.ts": {
+      "maxDuration": 120,
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "send-reminders": {
+      "schedule": "0 * * * *",
+      "function": "api/reminders/run"
     }
   }
 }

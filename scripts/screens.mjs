@@ -293,6 +293,14 @@ async function shot(page, vpKey, name, { fullPage = false } = {}) {
   if (ONLY && !name.includes(ONLY)) return;
   const vp = ALL_VIEWPORTS[vpKey];
   await settle(page);
+  // Read down the page like a person, so sections that fade in as they scroll into view have appeared
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += Math.round(innerHeight * 0.7)) {
+      window.scrollTo(0, y);
+      await new Promise((r) => setTimeout(r, 90));
+    }
+  });
+  await sleep(400);
   // Bottom bars are checked with the page at its end, where the last content has to clear them
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await sleep(250);
@@ -390,8 +398,19 @@ async function makeRankedWrapped() {
     },
   };
   const { report } = await post("/api/wrapped/generate", { bundles: [bundle], displayName: "Giri", publish: false });
-  const { slug } = await post("/api/wrapped/publish", { report, customSlug: "screens-ranked" });
-  return slug;
+  // The same link every run; its owner token is kept next to the screenshots so it can be replaced
+  const tokenFile = path.join(OUT, "ranked-owner.txt");
+  const ownerToken = fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, "utf8").trim() : undefined;
+  const res = await fetch(`${BASE}/api/wrapped/publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ report, customSlug: "screens-replay", ownerToken }),
+  });
+  // Made before links had owners: take a fresh link instead
+  const out = res.ok ? await res.json() : await post("/api/wrapped/publish", { report });
+  fs.mkdirSync(OUT, { recursive: true });
+  if (out.ownerToken && res.ok) fs.writeFileSync(tokenFile, out.ownerToken);
+  return out.slug;
 }
 
 async function appleZip() {

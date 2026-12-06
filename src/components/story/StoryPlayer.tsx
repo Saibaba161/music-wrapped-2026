@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { FullYearCard } from "@/components/FullYearCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, animate, motion, useMotionValue, type Variants } from "framer-motion";
 import { ChevronLeft, ChevronRight, LayoutGrid, Pause, Play, RotateCcw, Share, Volume2, VolumeX, X } from "lucide-react";
 import type { WrappedReport } from "@/lib/types";
 import { CARD_BG, CARD_LABELS, CARD_TINT, StoryCard, getCardIds, rankingsOnly, storySoundtrack, type CardId } from "@/components/cards/StoryCards";
@@ -11,6 +12,13 @@ import { firstName, songTitle } from "@/lib/format";
 import { useStorySound } from "./useStorySound";
 
 const DURATION = 7000;
+
+/** Cards slide in from the side the story is heading, and the old one slips out the other way */
+const SLIDE: Variants = {
+  enter: (d: 1 | -1) => ({ x: `${d * 28}%`, opacity: 0, scale: 0.97 }),
+  center: { x: 0, opacity: 1, scale: 1, transition: { type: "spring", stiffness: 300, damping: 32, mass: 0.8 } },
+  exit: (d: 1 | -1) => ({ x: `${d * -22}%`, opacity: 0, scale: 0.97, transition: { duration: 0.28, ease: [0.4, 0, 0.2, 1] } }),
+};
 
 export function StoryPlayer({
   report,
@@ -37,6 +45,10 @@ export function StoryPlayer({
   const [elapsed, setElapsed] = useState(0);
   const holdRef = useRef<number | null>(null);
   const touchX = useRef<number | null>(null);
+  // Which way the story is moving, so the next card slides in from that side
+  const [dir, setDir] = useState<1 | -1>(1);
+  // The card follows a finger while it swipes
+  const dragX = useMotionValue(0);
   const { pause: pauseMiniPlayer, setPlayerHidden } = useAudioPreview();
 
   const id = ids[index];
@@ -62,16 +74,17 @@ export function StoryPlayer({
   };
 
   const go = useCallback(
-    (dir: 1 | -1) => {
+    (step: 1 | -1) => {
+      setDir(step);
       if (finale) {
-        if (dir === -1) setFinale(false);
+        if (step === -1) setFinale(false);
         return;
       }
-      if (dir === 1 && last) {
+      if (step === 1 && last) {
         setFinale(true);
         return;
       }
-      setIndex((i) => Math.min(ids.length - 1, Math.max(0, i + dir)));
+      setIndex((i) => Math.min(ids.length - 1, Math.max(0, i + step)));
       setElapsed(0);
     },
     [ids.length, last, finale]
@@ -93,6 +106,7 @@ export function StoryPlayer({
       setElapsed((e) => {
         const next = e + (now - prev);
         if (next >= DURATION) {
+          setDir(1);
           if (last) setFinale(true);
           else setIndex((i) => Math.min(ids.length - 1, i + 1));
           return 0;
@@ -147,9 +161,21 @@ export function StoryPlayer({
       setPaused(true);
     }, 260);
   };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (touchX.current === null) return;
+    const dx = e.clientX - touchX.current;
+    if (Math.abs(dx) < 8) return;
+    // A swipe, not a hold: don't pause, and let the card move with the finger (stiffer past the edges)
+    if (holdRef.current) clearTimeout(holdRef.current);
+    holdRef.current = null;
+    const atEdge = (dx > 0 && index === 0) || (dx < 0 && finale);
+    dragX.set(atEdge ? dx * 0.25 : dx * 0.85);
+  };
+  const settle = () => animate(dragX, 0, { type: "spring", stiffness: 420, damping: 38 });
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (holdRef.current) clearTimeout(holdRef.current);
     holdRef.current = null;
+    settle();
     if (unlockSound()) {
       heldRef.current = false;
       setPaused(false);
@@ -309,22 +335,7 @@ export function StoryPlayer({
                 </div>
               </div>
 
-              {rankingsOnly(report) && !isSample && (
-                // Sign-in Wrappeds look thin next to a friend's full one; say why, and how to get the rest
-                <div className="mt-8 rounded-[16px] bg-ink p-5 text-paper sm:max-w-[560px]">
-                  <p className="text-[15px] leading-relaxed text-paper/80">
-                    <b className="text-paper">These are Apple Music Replay’s rankings for your whole year.</b> Apple
-                    doesn’t share minutes, months or your biggest day when you sign in. Add Apple’s full history to
-                    see those.
-                  </p>
-                  <Link
-                    href="/start?app=apple"
-                    className="mt-4 inline-flex items-center rounded-full bg-lime px-5 py-3 text-[15px] font-semibold text-ink"
-                  >
-                    Add full history
-                  </Link>
-                </div>
-              )}
+              {rankingsOnly(report) && !isSample && <FullYearCard report={report} className="mt-8 sm:max-w-[620px]" />}
 
               <p className="mt-10 text-[15px] font-medium text-ink/70">Tap a card to share it on its own.</p>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6">
@@ -384,8 +395,11 @@ export function StoryPlayer({
                 // Phones: the card fills the screen above the control row. Desktop: a 9:16 poster.
                 className="relative h-[calc(100svh-66px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-screen cursor-pointer overflow-hidden rounded-b-[16px] sm:aspect-[9/16] sm:h-auto sm:w-[var(--card-w)] sm:rounded-[18px] sm:shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]"
                 onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 onPointerCancel={() => {
+                  touchX.current = null;
+                  settle();
                   if (holdRef.current) clearTimeout(holdRef.current);
                   holdRef.current = null;
                   if (heldRef.current) setPaused(false);
@@ -394,14 +408,16 @@ export function StoryPlayer({
                 style={{ touchAction: "pan-y", background: CARD_BG[id], transition: "background-color .35s" }}
                 data-card={id}
               >
-                <AnimatePresence mode="popLayout" initial={false}>
+                <motion.div className="absolute inset-0" style={{ x: dragX }}>
+                <AnimatePresence mode="popLayout" initial={false} custom={dir}>
                   <motion.div
                     key={id}
+                    custom={dir}
+                    variants={SLIDE}
                     className="absolute inset-0 flex items-center justify-center"
-                    initial={{ opacity: 0, scale: 1.04 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
                   >
                     {/* The poster keeps its 9:16 shape; on phones the card colour fills the rest of the screen */}
                     <div className="w-[min(100vw,calc((100svh-66px-env(safe-area-inset-top)-env(safe-area-inset-bottom))*9/16))] sm:w-full">
@@ -409,6 +425,7 @@ export function StoryPlayer({
                     </div>
                   </motion.div>
                 </AnimatePresence>
+                </motion.div>
 
                 {/* Browser blocked sound until a tap: say so, right on the card */}
                 <AnimatePresence>

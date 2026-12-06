@@ -1,3 +1,4 @@
+import { MotionProvider } from "@/components/MotionProvider";
 import type { Metadata, Viewport } from "next";
 import { Archivo, Geist, Geist_Mono } from "next/font/google";
 import { AudioPreviewProvider } from "@/components/AudioPreviewContext";
@@ -52,7 +53,9 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-paper text-ink font-sans antialiased overflow-x-hidden">
         <InAppNotice />
-        <AudioPreviewProvider>{children}</AudioPreviewProvider>
+        <MotionProvider>
+          <AudioPreviewProvider>{children}</AudioPreviewProvider>
+        </MotionProvider>
       </body>
     </html>
   );
