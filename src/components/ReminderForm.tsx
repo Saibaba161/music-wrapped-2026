@@ -16,6 +16,7 @@ export function ReminderForm({
   slug,
   ownerToken,
   tone = "light",
+  nextYearOnly = false,
 }: {
   app: string;
   appName: string;
@@ -23,6 +24,8 @@ export function ReminderForm({
   slug?: string;
   ownerToken?: string | null;
   tone?: "light" | "dark";
+  /** Just "tell me when next year's opens": no reminder, no checkbox */
+  nextYearOnly?: boolean;
 }) {
   const [email, setEmail] = useState("");
   const [nextYear, setNextYear] = useState(false);
@@ -45,7 +48,8 @@ export function ReminderForm({
           method,
           slug,
           ownerToken: ownerToken ?? undefined,
-          nextYear,
+          nextYear: nextYearOnly || nextYear,
+          onlyNextYear: nextYearOnly,
           tzOffsetMinutes: new Date().getTimezoneOffset(),
         }),
       });
@@ -78,8 +82,17 @@ export function ReminderForm({
             <Check className="h-4 w-4" strokeWidth={3} />
           </span>
           <p className={`text-[15px] leading-snug ${dark ? "text-paper/80" : "text-ink/75"}`}>
-            <b className={dark ? "text-paper" : "text-ink"}>We’ll email you{when ? ` on ${when}` : ""}.</b> That’s when{" "}
-            {appName}’s file usually arrives. Check your inbox for a note from us now.
+            {nextYearOnly ? (
+              <>
+                <b className={dark ? "text-paper" : "text-ink"}>You’re on the list.</b> We’ll email you once, when Wrapped
+                ’27 opens.
+              </>
+            ) : (
+              <>
+                <b className={dark ? "text-paper" : "text-ink"}>We’ll email you{when ? ` on ${when}` : ""}.</b> That’s
+                when {appName}’s file usually arrives. Check your inbox for a note from us now.
+              </>
+            )}
           </p>
         </motion.div>
       ) : (
@@ -115,9 +128,10 @@ export function ReminderForm({
               }`}
             >
               {state === "saving" && <Loader2 className="h-4 w-4 animate-spin" />}
-              Remind me
+              {nextYearOnly ? "Tell me" : "Remind me"}
             </button>
           </div>
+          {!nextYearOnly && (
           <label className={`mt-2 flex min-h-9 cursor-pointer items-center gap-2.5 text-[13px] ${dark ? "text-paper/60" : "text-ink/60"}`}>
             <input
               type="checkbox"
@@ -127,13 +141,16 @@ export function ReminderForm({
             />
             Also tell me when Wrapped ’27 is out
           </label>
+          )}
           {error && (
             <p role="alert" className={`mt-2 text-[14px] ${dark ? "text-[#ffb4a2]" : "text-tomato"}`}>
               {error}
             </p>
           )}
           <p className={`mt-2 text-[12px] ${dark ? "text-paper/40" : "text-ink/45"}`}>
-            Only for this. One tap in any email stops them and deletes your address.
+            {nextYearOnly
+              ? "One email, nothing else. One tap in it takes you off the list."
+              : "Only for this. One tap in any email stops them and deletes your address."}
           </p>
         </motion.form>
       )}

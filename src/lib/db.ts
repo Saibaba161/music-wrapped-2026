@@ -325,9 +325,11 @@ export interface Reminder {
 }
 
 const REMINDER_TTL = 60 * 60 * 24 * 45;
+// Next year's list lives until next December, and so must its "take me off" link
+const NEXT_YEAR_TTL = 60 * 60 * 24 * 400;
 
 export async function saveReminder(r: Reminder): Promise<void> {
-  await db().set(k.reminder(r.id), r, REMINDER_TTL);
+  await db().set(k.reminder(r.id), r, r.nextYear ? NEXT_YEAR_TTL : REMINDER_TTL);
   const next = r.doneAt || r.stoppedAt ? undefined : r.sendAt[r.sent];
   if (next) await db().zadd(k.remindersDue, next, r.id);
   else await db().zrem(k.remindersDue, r.id);

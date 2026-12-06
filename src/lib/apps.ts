@@ -1,4 +1,4 @@
-export type AppId = "apple" | "youtube" | "spotify" | "lastfm" | "other";
+export type AppId = "apple" | "youtube" | "spotify" | "lastfm" | "jiosaavn" | "other";
 
 export interface AppInfo {
   id: AppId;
@@ -43,6 +43,14 @@ export const APPS: AppInfo[] = [
     fastest: "About a minute",
     how: "Download your scrobbles with a free exporter, or type your ListenBrainz username. Works for any app you scrobble from.",
     wait: "~1 minute",
+  },
+  {
+    id: "jiosaavn",
+    name: "JioSaavn",
+    color: "#2bc5b4",
+    fastest: "Start counting today",
+    how: "JioSaavn doesn’t share listening history. Scrobble your plays to Last.fm from today, and they’ll all count.",
+    wait: "From today",
   },
   {
     id: "other",

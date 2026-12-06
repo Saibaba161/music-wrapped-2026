@@ -93,6 +93,20 @@ export function confirmEmail(r: Reminder, tzOffsetMinutes = 0) {
   };
 }
 
+/** For next year's list: a short "you're on it", with the way off it. */
+export function listEmail(r: Reminder) {
+  const heading = "You’re on the list for Wrapped ’27.";
+  const body =
+    r.app === "jiosaavn"
+      ? "Keep scrobbling your JioSaavn plays to Last.fm, and your first full year will be waiting. We’ll email you once, when it opens."
+      : "We’ll email you once, when it opens.";
+  return {
+    subject: "You’re on the list for Wrapped ’27",
+    html: layout({ heading, body, footer: `Changed your mind? <a href="${stopLink(r)}" style="color:#8a8a90">Take me off the list</a>.` }),
+    text: `${heading}\n\n${body}\n\nTake me off the list: ${stopLink(r)}`,
+  };
+}
+
 export async function sendEmail(to: string, mail: { subject: string; html: string; text: string }, unsubscribe?: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {

@@ -9,6 +9,8 @@ const APP_TO_PLATFORM: Record<AppId, MusicPlatform> = {
   youtube: "youtube_music",
   spotify: "spotify",
   lastfm: "lastfm",
+  // No history of its own, so it has no platform; it gets its own tile below
+  jiosaavn: "local",
   other: "local",
 };
 
@@ -58,7 +60,7 @@ export function AppIcon({
   title?: string;
 }) {
   const p: MusicPlatform = platform ?? (app ? APP_TO_PLATFORM[app] : "local");
-  const t = TILE[p] ?? TILE.local;
+  const t = app === "jiosaavn" ? { bg: "#2bc5b4", fg: "#ffffff", scale: 0.6 } : TILE[p] ?? TILE.local;
   const dim = typeof size === "number" ? `${size}px` : size;
   const style: CSSProperties = {
     width: dim,
@@ -73,8 +75,8 @@ export function AppIcon({
   return (
     <span
       role="img"
-      aria-label={title ?? PLATFORM_NAMES[p]}
-      title={title ?? PLATFORM_NAMES[p]}
+      aria-label={title ?? (app === "jiosaavn" ? "JioSaavn" : PLATFORM_NAMES[p])}
+      title={title ?? (app === "jiosaavn" ? "JioSaavn" : PLATFORM_NAMES[p])}
       className={`inline-flex shrink-0 overflow-hidden align-middle ${className}`}
       style={style}
     >

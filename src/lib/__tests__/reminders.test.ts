@@ -204,3 +204,17 @@ describe("finishing a Wrapped later", () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe("next year's list", () => {
+  it("JioSaavn people join the list with one email and a way off it", async () => {
+    const res = await createReminder(json({ email: "saavn@b.co", app: "jiosaavn", method: "scrobble", onlyNextYear: true }));
+    expect(res.status).toBe(200);
+    const mail = sends.at(-1)!;
+    expect(mail.subject).toMatch(/on the list for Wrapped ’27/);
+    expect(JSON.stringify(mail)).toMatch(/Take me off the list/);
+    // Nothing scheduled: the job never emails them about a file
+    sends = [];
+    await sendDueReminders(Date.now() + 400 * DAY);
+    expect(sends.filter((m) => m.to[0] === "saavn@b.co")).toHaveLength(0);
+  });
+});

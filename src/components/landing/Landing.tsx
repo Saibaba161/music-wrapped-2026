@@ -244,6 +244,10 @@ const FAQ: [string, string][] = [
     "I only use an iPhone.",
     "Ask Apple for your data at privacy.apple.com. It takes a few days, and we’ll remind you. If you use Last.fm, you can start right now: your scrobbles download in about a minute.",
   ],
+  [
+    "I use JioSaavn.",
+    "JioSaavn doesn’t let you download your listening history, so we can’t see past plays. Start scrobbling to Last.fm today (Pano Scrobbler on Android does it for you) and every play from now on counts.",
+  ],
   ["Which dates count?", "January 1, 2026 to today. Exports include older years too, but we only count 2026."],
 ];
 

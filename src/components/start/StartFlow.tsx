@@ -60,7 +60,8 @@ interface Method {
   label: string;
   wait: string;
   gives: string;
-  kind: "file" | "username" | "signin";
+  /** "start": nothing to add yet, only a way to start counting */
+  kind: "file" | "username" | "signin" | "start";
   file?: string;
   slow?: boolean;
   steps: Step[];
@@ -68,6 +69,8 @@ interface Method {
   disabled?: string;
   /** The one we point people to first */
   best?: boolean;
+  /** Offer "tell me when next year's opens" instead of a reminder */
+  nextYear?: boolean;
 }
 
 function Keys({ items }: { items: string[] }) {
@@ -294,6 +297,47 @@ function methodsFor(app: AppId, status: ConnectorStatus | null, device: Device):
         });
       }
       return list;
+    }
+    case "jiosaavn": {
+      // JioSaavn has no history export; scrobbling to Last.fm counts every play from today
+      const how: Step =
+        device === "android"
+          ? {
+              title: "Install Pano Scrobbler and sign in with your Last.fm account.",
+              body: "It’s free. Allow it to see what’s playing, and it picks up JioSaavn by itself.",
+              action: { label: "Get Pano Scrobbler", href: "https://play.google.com/store/apps/details?id=com.arn.scrobble" },
+            }
+          : device === "ios"
+            ? {
+                title: "On iPhone, listen on jiosaavn.com in a browser with Web Scrobbler.",
+                body: "iPhones don’t let other apps see what JioSaavn is playing. On an Android phone, Pano Scrobbler does it for the app too.",
+                action: { label: "Get Web Scrobbler", href: "https://web-scrobbler.com/" },
+              }
+            : {
+                title: "Add Web Scrobbler to your browser and sign in with Last.fm.",
+                body: "It counts what you play on jiosaavn.com. On an Android phone, Pano Scrobbler does the same for the app.",
+                action: { label: "Get Web Scrobbler", href: "https://web-scrobbler.com/" },
+              };
+      return [
+        {
+          id: "scrobble",
+          best: true,
+          label: "Count from today",
+          wait: "From today",
+          gives: "JioSaavn doesn’t share your listening history, so we can’t see your past plays. Start counting now",
+          kind: "start",
+          nextYear: true,
+          steps: [
+            {
+              title: "Make a free Last.fm account.",
+              action: { label: "Open Last.fm", href: "https://www.last.fm/join" },
+            },
+            how,
+            { title: "Keep listening on JioSaavn.", body: "Every play from today counts. Add your Last.fm here any time to see it." },
+          ],
+          note: "Got a file of your plays from JioSaavn? Add it under Something else.",
+        },
+      ];
     }
     default:
       return [
@@ -1066,6 +1110,16 @@ export function StartFlow({
                             )}
 
                             {method.note && <p className="mt-5 text-[14px] leading-relaxed text-ink/55">{method.note}</p>}
+
+                            {method.nextYear && (
+                              <div className="mt-6 rounded-[20px] bg-paper-2 p-4 sm:p-5">
+                                <p className="mb-3 text-[15px] leading-snug">
+                                  <b>Want your first full year?</b>{" "}
+                                  <span className="text-ink/60">We’ll email you when Wrapped ’27 opens.</span>
+                                </p>
+                                <ReminderForm app={a.id} appName={a.name} method={method.id} nextYearOnly />
+                              </div>
+                            )}
 
                             {/* The wait is days: we'll come and get them */}
                             {method.slow && !currentBundles.some((b) => b.ingestionMethod !== "musickit") && (
