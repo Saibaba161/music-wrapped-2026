@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, ArrowUpRight, Check, FileUp, Loader2, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, FileUp, Loader2, Plus, X } from "lucide-react";
 import type { ConnectorStatus, MusicPlatform, SourceBundle, WrappedReport } from "@/lib/types";
 import { parseUploadedFiles } from "@/lib/parsers";
 import { packJson } from "@/lib/packedJson";
@@ -273,7 +273,10 @@ function methodsFor(app: AppId, status: ConnectorStatus | null, device: Device):
               title: "Open your Spotify privacy settings and sign in.",
               action: { label: "Open Spotify privacy", href: "https://www.spotify.com/account/privacy/" },
             },
-            { title: "Under “Download your data”, tick Account data, then Request data." },
+            {
+              title: "Under “Download your data”, tick Account data, then Request data.",
+              body: "Not Technical log information: that one has no song names.",
+            },
             { title: "Confirm the request from the email Spotify sends you." },
             {
               title: `When your data is ready, download the zip and ${putHere}.`,
@@ -675,6 +678,9 @@ export function StartFlow({
   }, [finish?.slug, finish?.ownerToken]);
 
   const [current, setCurrent] = useState<AppId | null>(initialApp ?? null);
+  // Came from an app's tile: show just that app until they ask for the others
+  const [showAll, setShowAll] = useState(!initialApp);
+  const [scrollTo, setScrollTo] = useState<AppId | null>(null);
   const [methodByApp, setMethodByApp] = useState<Partial<Record<AppId, string>>>(
     // Back from a reminder: straight to the file, not the sign-in
     finish?.reminderId && initialApp === "apple" ? { apple: "full" } : {}
@@ -881,8 +887,28 @@ export function StartFlow({
     }
   };
 
-  const pick = (id: AppId) => setCurrent((c) => (c === id && !doneApps.has(id) ? c : id));
-  const shownApps = finishing && initialApp ? APPS.filter((a) => a.id === initialApp) : APPS;
+  const pick = (id: AppId) => {
+    if (id !== current) setScrollTo(id);
+    setCurrent((c) => (c === id && !doneApps.has(id) ? c : id));
+  };
+  const focused = !finishing && !showAll && Boolean(initialApp);
+  const shownApps =
+    finishing && initialApp
+      ? APPS.filter((a) => a.id === initialApp)
+      : focused
+        ? APPS.filter((a) => a.id === initialApp || a.id === current || doneApps.has(a.id))
+        : APPS;
+  const hiddenApps = focused ? APPS.filter((a) => !shownApps.includes(a)) : [];
+
+  // Bring the app that just opened to the top, once the one above has folded away
+  useEffect(() => {
+    if (!scrollTo) return;
+    const t = setTimeout(() => {
+      document.getElementById(`app-${scrollTo}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setScrollTo(null);
+    }, 380);
+    return () => clearTimeout(t);
+  }, [scrollTo]);
   const signedIn = bundles.some((b) => b.ingestionMethod === "musickit");
 
   /* -------- the main action for the open app: sign in, add a file, or a username -------- */
@@ -1064,7 +1090,9 @@ export function StartFlow({
         >
           {finishing
             ? `Add ${appInfo?.name ?? "your app"}’s file and your Wrapped fills in with the whole year. Same link, so friends see it too.`
-            : "Tap where you listened. Add more apps any time, in any order."}
+            : focused && appInfo
+              ? `Here’s how to get your ${appInfo.name} listening. Use other apps too? Add them after.`
+              : "Tap where you listened. Add more apps any time, in any order."}
         </motion.p>
 
         {/* Apps: tap one and it opens right here */}
@@ -1075,11 +1103,12 @@ export function StartFlow({
             return (
               <motion.section
                 key={a.id}
+                id={`app-${a.id}`}
                 layout
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ ...spring, delay: 0.08 + i * 0.04 }}
-                className={`overflow-hidden rounded-[26px] transition-colors duration-300 ${
+                className={`scroll-mt-20 overflow-hidden rounded-[26px] transition-colors duration-300 ${
                   open ? "bg-white shadow-[0_24px_60px_-30px_rgba(13,13,15,0.35)]" : "bg-white/55 hover:bg-white/80"
                 }`}
               >
@@ -1257,6 +1286,30 @@ export function StartFlow({
               </motion.section>
             );
           })}
+
+          {hiddenApps.length > 0 && (
+            <motion.button
+              layout
+              type="button"
+              onClick={() => setShowAll(true)}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...spring, delay: 0.2 }}
+              className="flex w-full items-center gap-3 rounded-[26px] border border-dashed border-ink/20 px-5 py-4 text-left transition hover:border-ink/50 sm:px-6"
+            >
+              <span className="flex -space-x-1.5">
+                {hiddenApps.map((h) => (
+                  <span key={h.id} className="rounded-[7px] ring-2 ring-paper">
+                    <AppIcon app={h.id} size={22} />
+                  </span>
+                ))}
+              </span>
+              <span className="min-w-0 flex-1 text-[15px] font-semibold">Used another app too?</span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-full border border-ink/15">
+                <Plus className="h-4 w-4 text-ink/60" />
+              </span>
+            </motion.button>
+          )}
         </div>
       </main>
 

@@ -109,6 +109,10 @@ const APPLE_SIDE_FILES = ["recently played tracks.csv", "track play history.csv"
 export const APPLE_NEEDS_ZIP =
   "Apple’s Play Activity file doesn’t list artists any more. Add the whole zip from Apple instead, and we’ll match them up.";
 
+/** Spotify sends each package separately; the technical log has no song names */
+export const SPOTIFY_TECH_LOG =
+  "This is Spotify’s Technical log information, which doesn’t list your songs. On Spotify’s privacy page, tick Account data and request it. That’s the one with your plays.";
+
 /**
  * Accepts any mix of .zip, .csv, .json, .xml files (even multi-platform in one drop!),
  * extracts relevant archives, auto-detects each source, and merges shards per platform.
@@ -119,6 +123,7 @@ export async function parseUploadedFiles(
 ): Promise<SourceBundle[]> {
   // 1. Gather every text file, from loose files and from (nested) zips alike
   const textFiles: { name: string; text: string }[] = [];
+  let sawSpotifyTechLog = false;
   for (const file of files) {
     if (!file.name.toLowerCase().endsWith(".zip")) {
       textFiles.push({ name: file.name, text: bufferToString(file.content) });
@@ -131,6 +136,7 @@ export async function parseUploadedFiles(
       for (const entry of entries) {
         const entryLower = entry.name.toLowerCase();
         if (entryLower.includes("__macosx") || entryLower.split("/").pop()?.startsWith(".")) continue;
+        if (entryLower.includes("spotify technical log information")) sawSpotifyTechLog = true;
         if (entryLower.endsWith(".zip") && depth < 4) {
           await walk(await entry.async("uint8array"), depth + 1);
           continue;
@@ -184,6 +190,7 @@ export async function parseUploadedFiles(
     if (parsed && parsed.events.length > 0) bundles.push(parsed);
   }
   if (!bundles.length && activityMissingArtists) throw new Error(APPLE_NEEDS_ZIP);
+  if (!bundles.length && sawSpotifyTechLog) throw new Error(SPOTIFY_TECH_LOG);
 
   // Merge multi-shard bundles of the same ingestionMethod + platform (e.g. Spotify _0.json + _1.json)
   const mergedMap = new Map<string, SourceBundle>();
