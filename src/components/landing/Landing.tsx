@@ -292,7 +292,8 @@ export function Landing({ sampleReport }: { sampleReport: WrappedReport }) {
 
       {/* Hero */}
       <section className="mx-auto grid max-w-[1240px] items-center gap-14 px-4 pb-20 pt-10 max-xl:overflow-x-clip sm:px-6 sm:pt-16 lg:grid-cols-[1.25fr_1fr] lg:gap-10 lg:pb-28">
-        <div>
+        {/* Above the card stack: its tilted cards reach over the last column of tiles on wide screens */}
+        <div className="relative z-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-ink/60">
             {APPS.filter((a) => a.id !== "other").map((a) => (
               <span key={a.id} className="inline-flex items-center gap-1.5">
